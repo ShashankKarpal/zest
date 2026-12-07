@@ -13,7 +13,7 @@
 <p align="center">
   <img alt="Zest dropdown: power flow, health and device batteries" src="docs/dropdown.png" width="420">
   <img alt="Zest battery health history" src="docs/battery-health.png" width="420">
-  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27.</sub>
+  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27. The Command Center and Settings pictures further down are current and marked SAMPLE VIEW: app names, device names, addresses and times in them are made up.</sub>
 </p>
 
 <p align="center">
@@ -54,6 +54,11 @@
 - **Quiet hours** with an option to still allow critical low-battery alerts.
 - **Alert history:** the last 50 alerts in the Command Center, including the ones quiet hours silenced; repeats of the same alert in a row share one row with a count.
 
+<p align="center">
+  <img alt="Zest alert history in the Command Center" src="docs/command-center-alerts.png" width="420">
+  <img alt="Zest alert rules in Settings" src="docs/settings-alerts.png" width="300">
+</p>
+
 ### Battery health
 
 - **Full health readout:** max capacity, cycle count, temperature, condition, voltage, design and full capacity, system thermal pressure.
@@ -74,6 +79,8 @@
 - **Green, yellow, and red grading** per app and system-wide, with a threshold legend.
 - **Misbehaving-app callout** when something runs well above its own baseline.
 
+<p align="center"><img alt="Zest energy use by app in the Command Center" src="docs/command-center-energy.png" width="560"></p>
+
 ### Devices and ecosystem
 
 - **Auxiliary device battery:** AirPods with left, right, and case, Magic accessories, and other Bluetooth gear.
@@ -81,6 +88,8 @@
 - **Presence when battery is unavailable.** iPhones and iPads do not report battery over Bluetooth, so Zest shows connected-via-Bluetooth or on-Wi-Fi presence and remembers it.
 - **Scan Bluetooth** to add a paired device with its address filled in.
 - **iPhone and iPad battery health** over a USB cable.
+
+<p align="center"><img alt="Zest ecosystem view in the Command Center" src="docs/command-center-ecosystem.png" width="560"></p>
 
 ### Data and local AI
 
