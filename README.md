@@ -13,7 +13,7 @@
 <p align="center">
   <img alt="Zest dropdown: power flow, health and device batteries" src="docs/dropdown.png" width="420">
   <img alt="Zest battery health history" src="docs/battery-health.png" width="420">
-  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27. The Command Center and Settings pictures further down are current and marked SAMPLE VIEW: app names, device names, addresses and times in them are made up.</sub>
+  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27. The menu bar, dropdown, Command Center and Settings pictures further down are current and marked SAMPLE VIEW: app names, device names, addresses and times in them are made up.</sub>
 </p>
 
 <p align="center">
@@ -43,6 +43,12 @@
 - **Low Power Mode** state and toggle in the dropdown (toggle needs the optional helper).
 - **Scrollable dropdown:** battery, charge state, power flow, health, devices, and the significant-energy list.
 - **Command Center window** with Battery, Energy, Devices, Ecosystem, iOS Health, Digest and Alerts sections.
+
+<p align="center">
+  <img alt="Zest battery pill in the menu bar, on adapter" src="docs/menu-bar-icon.png" width="136">
+  <br>
+  <img alt="Zest dropdown, lower half: energy list, battery health, devices, charge limit and Low Power" src="docs/dropdown-lower.png" width="300">
+</p>
 
 ### Alerts
 
