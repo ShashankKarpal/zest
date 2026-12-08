@@ -94,35 +94,39 @@ final class DevicesService: ObservableObject {
     }
 
     // MARK: ioreg HID walker
+    // ioreg -a prints an XML property list (an array of registry entries, each with its
+    // children under IORegistryEntryChildren). Up to v3.1.2 this output went through a regex
+    // for the text form ("Product" = "..."), which never matches XML, so this path found
+    // nothing (review 2026-12-08: 21 Product keys, 0 matches).
     private func hidDevices() -> [AuxDevice] {
         var found: [AuxDevice] = []
         var seen = Set<String>()
-        func scan(_ command: String) {
-            let out = Shell.run(command, timeout: 6)
-            // ioreg -a plist output; parse lightly for "Product" + a battery integer near it.
-            // Fall back to a simple line scan on key/value pairs.
-            let lines = out.components(separatedBy: "\n")
-            var lastProduct: String?
-            for line in lines {
-                if let name = capture(line, #"\"Product\"\s*=\s*\"([^\"]+)\""#) { lastProduct = name }
-                if let name = capture(line, #"\"BluetoothProductName\"\s*=\s*\"([^\"]+)\""#) { lastProduct = name }
-                if let valStr = capture(line, #"\"Battery(?:Percent|Percentage)\"\s*=\s*(\d+)"#),
-                   let val = Int(valStr), (0...100).contains(val), let name = lastProduct {
-                    let key = name.lowercased()
-                    if !seen.contains(key) { seen.insert(key); found.append(AuxDevice(name: name, battery: val, left: nil, right: nil, caseLevel: nil, source: "hid")) }
-                }
+        func scan(_ arguments: [String]) {
+            let out = Shell.exec("/usr/sbin/ioreg", arguments, timeout: 6)
+            for (name, val) in Self.hidBatteries(fromPlist: Data(out.utf8)) {
+                let key = name.lowercased()
+                if !seen.contains(key) { seen.insert(key); found.append(AuxDevice(name: name, battery: val, left: nil, right: nil, caseLevel: nil, source: "hid")) }
             }
         }
-        scan("/usr/sbin/ioreg -r -k BatteryPercent -a 2>/dev/null")
-        if found.isEmpty { scan("/usr/sbin/ioreg -a -l -r -c AppleHSBluetoothDevice 2>/dev/null") }
+        scan(["-r", "-k", "BatteryPercent", "-a"])
+        if found.isEmpty { scan(["-a", "-l", "-r", "-c", "AppleHSBluetoothDevice"]) }
         return found
     }
 
-    private func capture(_ line: String, _ pattern: String) -> String? {
-        guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let range = NSRange(line.startIndex..., in: line)
-        guard let m = re.firstMatch(in: line, range: range), m.numberOfRanges > 1,
-              let r = Range(m.range(at: 1), in: line) else { return nil }
-        return String(line[r])
+    // Every (name, battery percent) pair in an ioreg -a plist. The name is the entry's own
+    // Product or BluetoothProductName, else the nearest ancestor's. Pure, for tests.
+    static func hidBatteries(fromPlist data: Data) -> [(name: String, battery: Int)] {
+        guard let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) else { return [] }
+        var out: [(name: String, battery: Int)] = []
+        func walk(_ node: Any, inherited: String?) {
+            if let list = node as? [Any] { list.forEach { walk($0, inherited: inherited) }; return }
+            guard let d = node as? [String: Any] else { return }
+            let name = (d["Product"] as? String) ?? (d["BluetoothProductName"] as? String) ?? inherited
+            let battery = (d["BatteryPercent"] as? Int) ?? (d["BatteryPercentage"] as? Int)
+            if let name, let battery, (0...100).contains(battery) { out.append((name, battery)) }
+            if let kids = d["IORegistryEntryChildren"] { walk(kids, inherited: name) }
+        }
+        walk(root, inherited: nil)
+        return out
     }
 }

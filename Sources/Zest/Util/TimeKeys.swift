@@ -33,6 +33,18 @@ enum TimeKeys {
     static func date(fromDayKey key: String) -> Date? { day.date(from: key) }
     static func iso8601(_ date: Date = Date()) -> String { iso.string(from: date) }
 
+    // ISO 8601 week, for the weekly report's file name: the week-based year ("YYYY") with
+    // the ISO week (Monday first, week 1 holds the first Thursday). "yyyy-'W'ww" in the
+    // user's locale, as up to v3.1.2, named 29 Dec 2026 "2026-W01", the same as 1 Jan 2026.
+    // Unlike the storage keys above this is a name the user reads, so it takes the Mac's
+    // own zone by default: early on a local Monday it already names the new week.
+    static func isoWeekKey(_ date: Date = Date(), zone: TimeZone = .current) -> String {
+        let f = formatter("YYYY-'W'ww", zone: zone)
+        var cal = Calendar(identifier: .iso8601); cal.timeZone = zone
+        f.calendar = cal
+        return f.string(from: date)
+    }
+
     // One-time migration of a key written in some other zone: read it as a wall-clock hour
     // in `zone`, re-key the same instant in UTC. A +05:30 hour straddles two UTC hours; the
     // bucket start wins, so 09:00 IST becomes the 03 UTC bucket.

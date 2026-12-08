@@ -110,7 +110,18 @@ final class AppState: ObservableObject {
         eventLog.lifecycle("zest_start")
         updatePanelDemand()
         panelRunners.forEach { $0.start() }
-        // Auto-dismiss the default macOS battery notifications when enabled and trusted.
+        updateAutoDismissTimer()
+    }
+
+    // Auto-dismiss the default macOS battery notifications when enabled and trusted. The 5 s
+    // timer exists only while the setting is on (until v3.1.2 it woke Zest every 5 s with
+    // the setting off). Settings calls this when the toggle changes.
+    func updateAutoDismissTimer() {
+        guard config.autoDismissMacAlerts else {
+            autoDismissTimer?.invalidate(); autoDismissTimer = nil
+            return
+        }
+        guard autoDismissTimer == nil else { return }
         autoDismissTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self, self.config.autoDismissMacAlerts, MacAlertDismisser.trusted() else { return }
             MacAlertDismisser.dismissBatteryNotifications()

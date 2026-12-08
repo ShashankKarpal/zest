@@ -14,23 +14,61 @@ final class BatteryMathTests: XCTestCase {
         XCTAssertEqual(s.batteryPowerState, "idle")
     }
 
-    func testSystemWattsOnAdapterSubtractsChargeGoingIntoBattery() {
-        var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 96
-        s.voltageV = 12.0; s.amperageMA = 2000       // 24 W into the battery
-        XCTAssertEqual(s.systemWatts, 72.0, accuracy: 0.001)
+    // Live values from 2026-12-08 12:31 on a 140 W adapter, battery idle at 80 percent:
+    // SystemPowerIn 13977 mW. v3.1.2 showed the adapter rating (140.0 W) here.
+    func testSystemWattsOnAdapterIsPowerInNotTheRating() {
+        var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 140
+        s.voltageV = 12.314; s.amperageMA = 0; s.systemPowerInWatts = 13.977
+        XCTAssertEqual(s.systemWatts ?? -1, 13.977, accuracy: 0.001)
         XCTAssertFalse(s.adapterUnderpowered)
     }
 
+    // While charging, the watts going into the battery come off the power coming in. The
+    // sign of SystemPowerIn while charging is TO VERIFY on a live read (CHANGELOG 3.2.0).
+    func testSystemWattsOnAdapterSubtractsChargeGoingIntoBattery() {
+        var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 96
+        s.voltageV = 12.0; s.amperageMA = 2000       // 24 W into the battery
+        s.systemPowerInWatts = 60
+        XCTAssertEqual(s.systemWatts ?? -1, 36.0, accuracy: 0.001)
+        XCTAssertFalse(s.adapterUnderpowered)
+    }
+
+    func testSystemWattsUnknownOnAdapterWithoutPowerIn() {
+        var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 140
+        s.voltageV = 12.3; s.amperageMA = 0
+        XCTAssertNil(s.systemWatts)
+        XCTAssertFalse(s.adapterUnderpowered)
+    }
+
+    // Just plugged in: SystemPowerIn still holds the 0 it read on battery while 60 W goes
+    // into the battery. That is stale, so unknown, never "0.0W".
+    func testSystemWattsUnknownWhilePowerInIsStaleAfterPlugIn() {
+        var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 140
+        s.voltageV = 12.0; s.amperageMA = 5000; s.systemPowerInWatts = 0
+        XCTAssertNil(s.systemWatts)
+        s.systemPowerInWatts = 40                    // stale low value, less than the charge
+        XCTAssertNil(s.systemWatts)
+    }
+
+    // Live values from 2026-12-08 13:05 on battery: 12253 mV, -515 mA, SystemLoad 6310 mW.
     func testSystemWattsOnBatteryEqualsDischarge() {
         var s = BatterySnapshot(); s.isACPower = false
-        s.voltageV = 12.0; s.amperageMA = -1000
-        XCTAssertEqual(s.systemWatts, 12.0, accuracy: 0.001)
+        s.voltageV = 12.253; s.amperageMA = -515; s.systemPowerInWatts = 0
+        XCTAssertEqual(s.systemWatts ?? -1, 6.31, accuracy: 0.01)
     }
 
     func testAdapterUnderpoweredWhenBatteryDrainsOnAC() {
         var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 30
         s.voltageV = 12.0; s.amperageMA = -500       // still discharging while plugged in
         XCTAssertTrue(s.adapterUnderpowered)
+    }
+
+    func testAdapterUnderpoweredWhenDrawNearsTheRating() {
+        var s = BatterySnapshot(); s.isACPower = true; s.adapterWatts = 30
+        s.voltageV = 12.0; s.amperageMA = 0; s.systemPowerInWatts = 29
+        XCTAssertTrue(s.adapterUnderpowered)
+        s.systemPowerInWatts = 20
+        XCTAssertFalse(s.adapterUnderpowered)
     }
 
     func testServiceRecommendedFromConditionOrCapacity() {

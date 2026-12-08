@@ -13,16 +13,20 @@
 <p align="center">
   <img alt="Zest dropdown: power flow, health and device batteries" src="docs/dropdown.png" width="420">
   <img alt="Zest battery health history" src="docs/battery-health.png" width="420">
-  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27. The menu bar, dropdown, Command Center and Settings pictures further down are current and marked SAMPLE VIEW: app names, device names, addresses and times in them are made up.</sub>
+  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27. The lower-dropdown, Command Center and Settings pictures further down are current and marked SAMPLE VIEW: app names, device names, addresses and times in them are made up. The menu bar pill is a sample as well, too small to carry the mark.</sub>
 </p>
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%2014%2B-4D4323?style=flat-square">
-  <img alt="Status" src="https://img.shields.io/badge/status-v3.1.2-4D4323?style=flat-square">
+  <img alt="Status" src="https://img.shields.io/badge/status-v3.2.0-4D4323?style=flat-square">
   <img alt="Local only" src="https://img.shields.io/badge/local-only-4D4323?style=flat-square">
   <img alt="Stack" src="https://img.shields.io/badge/built%20with-Swift-1A1917?style=flat-square">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-1A1917?style=flat-square"></a>
 </p>
+
+## Status
+
+v3.2.0 is the current release. It fixes the Power Flow "System" figure, which showed the adapter's rating instead of the Mac's draw, and stops the energy list from counting other apps' shell tools as Zest. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -41,13 +45,13 @@
 - **Display options:** time remaining instead of percent, colors on or off, hide the number, dark glyph for light menu bars.
 - **Optional panel readout** in the menu bar, pulled from one of your embedded panels (only when panels are configured, see Configuration).
 - **Low Power Mode** state and toggle in the dropdown (toggle needs the optional helper).
-- **Scrollable dropdown:** battery, charge state, power flow, health, devices, and the significant-energy list.
+- **Dropdown:** battery, charge state, power flow, health, devices, and the significant-energy list. It grows to fit its content and scrolls past 640 points. It closes on the first click outside it or on Escape. A click inside it never closes it.
 - **Command Center window** with Battery, Energy, Devices, Ecosystem, iOS Health, Digest and Alerts sections.
 
 <p align="center">
-  <img alt="Zest battery pill in the menu bar, on adapter" src="docs/menu-bar-icon.png" width="136">
+  <img alt="Zest battery pill in the menu bar, on adapter" src="docs/menu-bar-icon.png" width="68">
   <br>
-  <img alt="Zest dropdown, lower half: energy list, battery health, devices, charge limit and Low Power" src="docs/dropdown-lower.png" width="300">
+  <img alt="Zest dropdown, lower half: end of the energy list, battery health, devices, charge limit and Low Power" src="docs/dropdown-lower.png" width="300">
 </p>
 
 ### Alerts
@@ -55,10 +59,10 @@
 - **Unlimited custom alerts** at any percent, falling or rising.
 - **Per-alert configuration:** glow, persistence, sound, on-screen position, color.
 - **Notification pills** plus a screen-edge glow on the active screen.
-- **Lifecycle alerts:** plugged in, unplugged, charged above 80 percent, fully charged.
+- **Lifecycle alerts:** plugged in, unplugged, charged above 80 percent, fully charged. Out of the box one alert covers 80 percent ("Charged to 80%"); the rising-80 rule is there but off. Alerts fire on a crossing, so a restart above a threshold does not repeat one; a start at or below a critical low alert still shows that alert once, at once on battery or at the first unplug.
 - **Per-device low and full alerts.**
 - **Quiet hours** with an option to still allow critical low-battery alerts.
-- **Alert history:** the last 50 alerts in the Command Center, including the ones quiet hours silenced; repeats of the same alert in a row share one row with a count.
+- **Alert history:** up to 50 rows in the Command Center, newest first, including the alerts quiet hours silenced. A run of the same alert shares one row with its count and its first and latest times.
 
 <p align="center">
   <img alt="Zest alert history in the Command Center" src="docs/command-center-alerts.png" width="420">
@@ -73,13 +77,13 @@
 
 ### Power flow
 
-- **Live wattage diagram** from adapter to battery to Mac, animated.
+- **Live wattage diagram** from adapter to battery to Mac, animated: the adapter's rating, the watts going into or out of the battery, and what the Mac itself draws. On the adapter the Mac's draw comes from the battery controller's input-power reading, which macOS refreshes about once a minute; when that reading is missing, or still stale just after plugging in, the figure shows "--".
 - **Voltage and amperage** shown live.
-- **Underpowered-adapter detection.**
+- **Underpowered-adapter warning** when the draw comes within 5 percent of the adapter's rating, or the battery drains while plugged in.
 
 ### Energy insights
 
-- **Per-app energy** via powermetrics, with a CPU-share fallback.
+- **Per-app energy** via powermetrics, with a ps-based estimate when the helper is not installed. Zest's own row is its measured cost, including the tools it runs; other apps' processes keep their own names.
 - **Live plus 24h, 7d, and 30d averages,** labeled by the real data span collected.
 - **Using Significant Energy list** with real app icons.
 - **Green, yellow, and red grading** per app and system-wide, with a threshold legend.
@@ -93,14 +97,14 @@
 - **Curated ecosystem view:** this Mac plus your iPhone, iPad, Watch, AirPods, and other Macs.
 - **Presence when battery is unavailable.** iPhones and iPads do not report battery over Bluetooth, so Zest shows connected-via-Bluetooth or on-Wi-Fi presence and remembers it.
 - **Scan Bluetooth** to add a paired device with its address filled in.
-- **iPhone and iPad battery health** over a USB cable.
+- **iPhone and iPad battery health** over a USB cable, when libimobiledevice is installed with Homebrew (`brew install libimobiledevice`). Cycle count and capacity need the device unlocked and trusted.
 
 <p align="center"><img alt="Zest ecosystem view in the Command Center" src="docs/command-center-ecosystem.png" width="560"></p>
 
 ### Data and local AI
 
-- **Exports:** battery health CSV, energy CSV, full JSON, and a weekly Markdown report.
-- **Local battery digest** from your LM Studio model, fully on-device, with a graceful fallback when LM Studio is not running.
+- **Exports:** battery health CSV, energy CSV, full JSON, and a weekly Markdown report named by ISO week.
+- **Local battery digest** from LM Studio on `localhost:1234`, which Zest asks for the model `qwen3-14b-mlx`. Fully on-device. When LM Studio is not reachable, Zest shows a plain local summary instead.
 - **Late-night high-drain nudge.**
 
 ### Event log for local tools
@@ -113,16 +117,17 @@
 
 ### System
 
-- **Menu bar only,** launch at login, single-instance lock, LaunchAgent for autostart and keep-alive.
+- **Menu bar only,** with a single-instance lock. To start at login, use Settings > General > Launch at login. If you build from source, you can use the optional LaunchAgent instead (see Build from source), which also restarts Zest if it ever quits.
+- **VoiceOver labels** on the battery ring, the Power Flow row and the energy rows; with Reduce Motion on, the Power Flow dots stand still.
 - **Local only:** no accounts, no license check, no telemetry.
 
 ## Stack
 
 - App: Swift, SwiftUI, AppKit; Swift Package, no Xcode project
-- Battery data: IOKit power sources and the IORegistry, with system_profiler for the health condition
+- Battery data: IOKit power sources and the IORegistry (both key layouts, including the one macOS 27 uses). system_profiler, run hourly, supplies Maximum Capacity and condition, the same figures System Settings shows. On macOS 27 the battery temperature comes from the SMC sensors (read-only, as your user, no helper).
 - Energy data: powermetrics (with the helper) or a ps-based estimate
-- Privileged helper: Swift, installed to a root-owned path
-- Optional inference: LM Studio on localhost
+- Privileged helper (`zest-smc`; the name is historical, it has no SMC access since v3.1): Swift, installed to a root-owned path. It answers a probe and runs `pmset -a lowpowermode 0|1`, nothing else. Per-app energy runs `powermetrics` through `sudo` under the same sudoers entry, not through the helper.
+- Optional inference: LM Studio on localhost (model `qwen3-14b-mlx`)
 - Tests: XCTest (`swift test`), run by CI with a release build on every push
 
 ## Install
@@ -137,7 +142,7 @@ Or download the `Zest-v<version>-macOS.zip` asset from the [latest release](http
 
 Signed with an Apple Developer ID and notarized by Apple, so it opens without Gatekeeper warnings. No Xcode required. Release builds carry no build paths: `build.sh release` fails if the bundle contains a home folder path or the build user's name as a path component.
 
-**Optional root helper (per-app energy and the Low Power Mode toggle):** the app itself never asks for a password. Those two features need `powermetrics`, which macOS only lets root run, so they stay off until you install the small helper yourself from a clone of this repo:
+**Optional root helper (true per-app energy and the Low Power Mode toggle):** the app itself never asks for a password. True per-app energy needs `powermetrics` and the Low Power Mode toggle needs `pmset -a lowpowermode`; macOS lets only root run either. The helper's installer adds a `sudoers` entry for both: the helper binary runs pmset, and Zest runs powermetrics itself with that one fixed argument vector. Until you install it from a clone of this repo, Zest estimates per-app energy from `ps` and the Low Power toggle is off:
 
     cd zest-smc && ./build.sh && sudo bash install-helper.sh
 
@@ -175,11 +180,13 @@ bash scripts/install-launchagent.sh
 
 After every `build.sh install`, reload the agent so it runs the new build: `launchctl bootout gui/$(id -u)/com.zest.app; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.zest.app.plist` (launchd pins the program's code identity, so `kickstart -k` refuses a rebuilt binary). `scripts/install-launchagent.sh` does exactly that, so re-running it is the simplest reload.
 
+While the LaunchAgent is loaded, quitting Zest from its menu does not stop it: launchd starts it again within about two seconds. To stop it, run `bash scripts/uninstall-launchagent.sh`.
+
 ## Configuration
 
 Settings live in `~/Library/Application Support/Zest/config.json`, created on first launch and never committed. Energy history (`energy/`, hourly for seven days then daily, UTC keys), health history, alert history and exports live in the same folder. History keys are UTC, so a timezone change never shifts a bucket.
 
-**Event log** (`eventLogDir`, Settings > General): when set, Zest appends `zest-events.jsonl` in that folder, one line per event such as `{"ts":"2026-09-05T04:47:51Z","source":"zest","host":"...","event":"plugged_in","percent":40,"adapterWatts":96}`. Events: `plugged_in`, `unplugged`, `fully_charged`, `charge_cycle` (cycles, maxCapacityPercent), `battery_temp` (level normal / warm / hot, tempC), `low_power_mode` (on), `thermal_state` (nominal / fair / serious / critical), `zest_start`, `zest_stop` (version). At most one line per event type per minute; the file rotates at 1 MB keeping one previous generation.
+**Event log** (`eventLogDir`, Settings > General): when set, Zest appends `zest-events.jsonl` in that folder, one line per event such as `{"ts":"2026-09-05T04:47:51Z","source":"zest","host":"...","event":"plugged_in","percent":40,"adapterWatts":96}`. Events: `plugged_in`, `unplugged`, `fully_charged`, `charge_cycle` (cycles, maxCapacityPercent), `battery_temp` (level normal / warm / hot, tempC), `low_power_mode` (on), `thermal_state` (nominal / fair / serious / critical), `zest_start`, `zest_stop` (version). At most one line per event type per minute, except `zest_start` and `zest_stop`; the file rotates at 1 MB keeping one previous generation.
 
 **Widget panels are off by default.** The four extra Command Center sections (two account panels, System Vitals, Claude Code) only appear after you point Zest at a folder of panel scripts in Settings > General > Widget panels. Until then Zest never runs a script, and the menu bar readout picker that depends on them is hidden. Even when configured, a panel script runs only while the Command Center is open (or, for the account panels, while the menu bar readout uses it), so panels cost nothing in the background. To build that folder: copy `panels/panels.example.json` to `panels/panels.local.json` (gitignored, machine-specific), edit the widget paths to match your own Übersicht setup, run `panels/extract-panels.py`, then choose the `panels/` folder in Settings. The scripts run under your account exactly as extracted; Zest never rewrites them.
 
@@ -187,17 +194,17 @@ Settings live in `~/Library/Application Support/Zest/config.json`, created on fi
 
 Each of these is off until granted, and each is a deliberate choice.
 
-- **Low Power Mode toggle and true per-app powermetrics energy need root.** They run through the `zest-smc` helper, which is installed once to a root-owned path with a validated `sudoers` entry granting passwordless invocation of four fixed commands: the helper's `probe`, `lowpowermode 0` and `lowpowermode 1`, and `powermetrics` with one argument vector. Until that entry exists, the app never calls it. If the helper predates v3.1 (its entry allowed any arguments), the Charge Limit card in the Command Center says so and asks for a re-install. Review `zest-smc/install-helper.sh` before running it.
+- **Low Power Mode toggle and true per-app powermetrics energy need root.** The toggle runs through the `zest-smc` helper, and powermetrics runs through `sudo` directly; both rely on the validated `sudoers` entry that install-helper.sh writes, granting passwordless invocation of four fixed commands: the helper's `probe`, `lowpowermode 0` and `lowpowermode 1`, and `powermetrics` with one argument vector. Until that entry exists, the app never calls it. If the helper predates v3.1 (its entry allowed any arguments), the Charge Limit card in the Command Center says so and asks for a re-install. Review `zest-smc/install-helper.sh` before running it.
 - **Charge limit is deferred to the macOS 80 percent setting,** the safest option. Zest never writes charge state, and since v3.1 the helper has no command that could (the `limit-set` experiment is gone).
 
 ## Uninstall
 
-With Homebrew, `brew uninstall --cask zest` quits Zest, removes the app, and boots out and deletes the `com.zest.app` LaunchAgent if you installed one; `--zap` also removes the settings and history folder. Otherwise:
+With Homebrew, `brew uninstall --cask zest` quits Zest, removes the app, and boots out and deletes the `com.zest.app` LaunchAgent if you installed one; `--zap` also removes the settings and history folder. brew upgrade and reinstall also remove the LaunchAgent; if you use it, run `bash scripts/install-launchagent.sh` again afterwards. Otherwise:
 
 1. Quit Zest and delete `Zest.app` (`/Applications` for the release download, `~/Applications` for `build.sh install`).
 2. If you installed the LaunchAgent: `bash scripts/uninstall-launchagent.sh` (otherwise a KeepAlive job would keep relaunching a missing app).
 3. If you installed the root helper: `sudo bash zest-smc/uninstall-helper.sh` removes the sudoers entry and the helper.
-4. App data (config, battery history, energy samples, alert history, exports, and the event log folder if you kept the default) is in `~/Library/Application Support/Zest`; delete it if you want a clean slate.
+4. App data (config, battery history, energy samples, alert history, exports) is in `~/Library/Application Support/Zest`; delete it if you want a clean slate. If you turned on the event log, also delete `zest-events.jsonl` from the folder you chose.
 
 ## Project structure
 

@@ -37,6 +37,8 @@ final class PopoverDismissal {
     init(addGlobal: @escaping AddGlobal = { NSEvent.addGlobalMonitorForEvents(matching: $0, handler: $1) },
          addLocal: @escaping AddLocal = { NSEvent.addLocalMonitorForEvents(matching: $0, handler: $1) },
          removeMonitor: @escaping (Any) -> Void = { NSEvent.removeMonitor($0) },
+         // Deprecated, but the plain NSApp.activate() is refused while another app is in
+         // front, and then Escape never reaches the dropdown (proven live 2026-12-08).
          activate: @escaping () -> Void = { NSApp.activate(ignoringOtherApps: true) },
          now: @escaping () -> Date = Date.init,
          locate: @escaping (NSEvent) -> NSPoint = { PopoverDismissal.screenPoint(of: $0) ?? NSEvent.mouseLocation },

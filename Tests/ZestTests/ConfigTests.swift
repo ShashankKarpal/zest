@@ -56,8 +56,16 @@ final class ConfigTests: XCTestCase {
     func testMenuBarStyleTolerantDecode() throws {
         let style = try JSONDecoder().decode(MenuBarStyle.self, from: Data(#"{"hideNumber": true}"#.utf8))
         XCTAssertTrue(style.hideNumber)
-        XCTAssertTrue(style.showPercentInsideIcon)
         XCTAssertEqual(style.claudeMode, .off)
+    }
+
+    // The removed "Show percent inside icon" key still decodes without error and is not
+    // written back.
+    func testMenuBarStyleIgnoresRemovedPercentInsideIconKey() throws {
+        let style = try JSONDecoder().decode(MenuBarStyle.self, from: Data(#"{"showPercentInsideIcon": false, "darkGlyph": true}"#.utf8))
+        XCTAssertTrue(style.darkGlyph)
+        let out = String(decoding: try JSONEncoder().encode(style), as: UTF8.self)
+        XCTAssertFalse(out.contains("showPercentInsideIcon"))
     }
 
     func testQuietHoursOvernightWrap() {

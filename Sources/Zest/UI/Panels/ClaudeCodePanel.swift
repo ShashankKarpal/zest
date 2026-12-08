@@ -2,7 +2,7 @@ import SwiftUI
 
 // Claude Code usage / cost tracker. Same merged ccusage1+ccusage2 (+ M1 mirror) pipeline
 // as the original CoffeeScript widget: today tokens/cost, per-machine per-account split
-// (M1/M4 x kk1/kk2 with jsonl ping counts), API-equivalent blended rate, and the
+// (two Macs x two accounts, with jsonl ping counts), API-equivalent blended rate, and the
 // today/month/lifetime ledger.
 struct ClaudeCodePanel: View {
     @ObservedObject var runner: WidgetPanelRunner
@@ -38,10 +38,10 @@ struct ClaudeCodePanel: View {
                 Text("tokens today · \(d.s("today")) · \(Fmt.money(d.d("todayCost")))").font(.system(size: 13)).foregroundColor(Theme.dim).padding(.top, 5)
 
                 VStack(spacing: 3) {
-                    splitRow("M1 kk1", d.d("m1kk1Tok"), d.i("m1kk1S"))
-                    splitRow("M1 kk2", d.d("m1kk2Tok"), d.i("m1kk2S"))
-                    splitRow("M4 kk1", d.d("m4kk1Tok"), d.i("m4kk1S"))
-                    splitRow("M4 kk2", d.d("m4kk2Tok"), d.i("m4kk2S"))
+                    splitRow("Mac 1, account 1", d.d("m1kk1Tok"), d.i("m1kk1S"))
+                    splitRow("Mac 1, account 2", d.d("m1kk2Tok"), d.i("m1kk2S"))
+                    splitRow("Mac 2, account 1", d.d("m4kk1Tok"), d.i("m4kk1S"))
+                    splitRow("Mac 2, account 2", d.d("m4kk2Tok"), d.i("m4kk2S"))
                 }.padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.tileBG).overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.hairline, lineWidth: 1))).padding(.top, 10)
 
                 HStack {

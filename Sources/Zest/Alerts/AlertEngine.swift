@@ -26,6 +26,7 @@ final class AlertEngine {
     private var lastCharging: Bool?
     private var lastFull: Bool?
     private var crossed = Set<UUID>()          // battery rules already fired this crossing
+    private var launchCriticalPending: UUID?   // critical rule armed at launch on the adapter
     private var lifecycleArmed = true
     private var deviceCrossed = Set<String>()  // "name:low" / "name:full" fired
 
@@ -58,28 +59,50 @@ final class AlertEngine {
         }
         let p = snap.percent
 
-        // Battery threshold rules
+        // Battery threshold rules. The first reading after launch only arms them: a rule
+        // already past its threshold is marked crossed without firing, so a relaunch (and
+        // Quit relaunches under the LaunchAgent) does not repeat an alert. One exception: a
+        // Mac that starts at or below a critical rule still gets that warning, once, for the
+        // lowest such rule: at once on battery, or on the adapter at the first unplug while
+        // the battery is still at or below it.
+        let firstReading = lastPercent == nil
+        var launchCritical: BatteryAlertRule? = nil
+        if let id = launchCriticalPending, !snap.isACPower {
+            launchCriticalPending = nil
+            if let rule = config.alerts.first(where: { $0.id == id && $0.enabled }) {
+                if p <= rule.threshold { fireBattery(rule, snap: snap) }
+                else { crossed.remove(id) }   // charged past it: a later drop alerts as usual
+            }
+        }
         for rule in config.alerts where rule.enabled {
             switch rule.direction {
             case .falling:
                 if p <= rule.threshold {
                     if !crossed.contains(rule.id) {
                         crossed.insert(rule.id)
-                        fireBattery(rule, snap: snap)
+                        if !firstReading { fireBattery(rule, snap: snap) }
+                        else if isCritical(rule),
+                                launchCritical.map({ rule.threshold < $0.threshold }) ?? true {
+                            launchCritical = rule
+                        }
                     }
                 } else if p > rule.threshold + 1 {
                     crossed.remove(rule.id)   // re-arm once clearly back above
+                    if launchCriticalPending == rule.id { launchCriticalPending = nil }
                 }
             case .rising:
                 if p >= rule.threshold {
                     if !crossed.contains(rule.id) {
                         crossed.insert(rule.id)
-                        fireBattery(rule, snap: snap)
+                        if !firstReading { fireBattery(rule, snap: snap) }
                     }
                 } else if p < rule.threshold - 1 {
                     crossed.remove(rule.id)
                 }
             }
+        }
+        if let rule = launchCritical {
+            if snap.isACPower { launchCriticalPending = rule.id } else { fireBattery(rule, snap: snap) }
         }
 
         // Lifecycle transitions
@@ -101,7 +124,7 @@ final class AlertEngine {
         } else {
             sub = "Consider plugging in soon"
         }
-        let critical = rule.direction == .falling && rule.threshold <= config.quietHours.criticalPercent
+        let critical = isCritical(rule)
         present(AlertPayload(
             title: "Battery \(dir) \(rule.threshold)%",
             subtitle: sub,
@@ -112,6 +135,10 @@ final class AlertEngine {
             position: rule.position,
             symbol: rule.direction == .falling ? "battery.25" : "battery.100.bolt"
         ), critical: critical)
+    }
+
+    private func isCritical(_ rule: BatteryAlertRule) -> Bool {
+        rule.direction == .falling && rule.threshold <= config.quietHours.criticalPercent
     }
 
     private func fireLifecycle(_ event: LifecycleEvent) {

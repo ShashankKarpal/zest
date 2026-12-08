@@ -61,7 +61,7 @@ struct DigestView: View {
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.tileBG))
             }
-            Text("Deeper wellness correlation (HRV, sleep) lives in your Claude health copilot, which has the Whoop and Apple Health data. Zest only nudges from what it can see locally.")
+            Text("Zest only uses what it can see on this Mac. It reads no sleep or heart-rate data.")
                 .font(.system(size: 9)).foregroundColor(Theme.ghost).fixedSize(horizontal: false, vertical: true)
         }
     }

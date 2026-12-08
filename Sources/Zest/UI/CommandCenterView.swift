@@ -3,6 +3,12 @@ import SwiftUI
 // Full window with a sidebar. Battery-centric sections plus the four ported widget panels
 // (which can also pop out as floating cards) and energy insights.
 struct CommandCenterView: View {
+    // The battery ring's caption. On the adapter but not charging (macOS holding the charge)
+    // it said ON BATTERY until v3.1.2.
+    static func ringCaption(_ snap: BatterySnapshot) -> String {
+        snap.isCharging ? "CHARGING" : (snap.isACPower ? "PLUGGED IN" : "ON BATTERY")
+    }
+
     @ObservedObject var state: AppState
     @State private var section: Section = .battery
 
@@ -87,7 +93,7 @@ struct CommandCenterView: View {
         case .battery:
             let snap = state.battery.snapshot
             VStack(alignment: .leading, spacing: 16) {
-                ArcGauge(pct: Double(snap.percent), color: Theme.batteryColor(Double(snap.percent)), big: "\(snap.percent)%", small: snap.isCharging ? "CHARGING" : "ON BATTERY").frame(maxWidth: 300)
+                ArcGauge(pct: Double(snap.percent), color: Theme.batteryColor(Double(snap.percent)), big: "\(snap.percent)%", small: Self.ringCaption(snap)).frame(maxWidth: 300)
                 SectionHead(label: "POWER FLOW"); PowerFlowView(snap: snap, animated: state.commandCenterVisible)
                 Divider1(); BatteryHealthView(snap: snap, history: state.batteryHistory)
                 Divider1(); ChargeLimitControls(config: state.config, limiter: state.chargeLimiter, reprobeOnAppear: true) { state.config.save() }

@@ -141,7 +141,7 @@ final class StatusItemController {
             }
         }
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate(ignoringOtherApps: true)   // see PopoverDismissal: activate() is refused
         commandCenter?.makeKeyAndOrderFront(nil)
         state.commandCenterVisible = true
     }
@@ -155,7 +155,7 @@ final class StatusItemController {
             settings = win
         }
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate(ignoringOtherApps: true)   // see PopoverDismissal: activate() is refused
         settings?.makeKeyAndOrderFront(nil)
     }
 

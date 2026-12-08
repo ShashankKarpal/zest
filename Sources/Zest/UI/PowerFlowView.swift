@@ -1,8 +1,10 @@
 import SwiftUI
 
-// Live animated power flow: adapter -> battery -> Mac, with real wattage read from the
-// AppleSmartBattery AdapterDetails and Voltage x InstantAmperage. Dots move along the
-// path whose direction follows charge vs discharge.
+// Live animated power flow: adapter -> battery -> Mac. The adapter node shows its rating
+// (AdapterDetails.Watts), the battery node Voltage x InstantAmperage, and the system node
+// the real draw (BatterySnapshot.systemWatts; "--" when unknown). Dots always run from the
+// adapter toward the Mac, the way the power goes; on battery the battery feeds the Mac, so
+// that link still runs left to right. Reduce Motion stops the dots.
 //
 // The dots take their place from the clock (TimelineView), not from an animation. The old
 // `withAnimation(.repeatForever) { phase = 1 }` in onAppear never moved them (phase 0 and
@@ -14,22 +16,25 @@ struct PowerFlowView: View {
     // False pauses the dots. The Command Center window is kept between opens, and a running
     // TimelineView in it kept Zest at about 12 percent CPU after close (2026-10-29).
     var animated = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let dotCycle: TimeInterval = 1.2   // seconds for a dot to cross one link
 
     var body: some View {
         let adapterW = Double(snap.adapterWatts ?? 0)
         let battW = snap.batteryWatts
         let systemW = snap.systemWatts
-        let charging = battW > 0.5
 
         return VStack(spacing: 10) {
             HStack(alignment: .center, spacing: 0) {
                 node(icon: "powerplug.fill", label: snap.isACPower ? "\(Int(adapterW))W" : "No adapter", sub: "Adapter", color: snap.isACPower ? Theme.green : Theme.faint)
                 flow(active: snap.isACPower, color: Theme.green, reverse: false)
                 node(icon: "battery.100", label: "\(snap.percent)%", sub: battW >= 0 ? "Battery +\(String(format: "%.1f", abs(battW)))W" : "Battery -\(String(format: "%.1f", abs(battW)))W", color: Theme.batteryColor(Double(snap.percent)))
-                flow(active: systemW > 0.1, color: Theme.blue, reverse: !charging && !snap.isACPower ? true : false)
-                node(icon: "laptopcomputer", label: "\(String(format: "%.1f", systemW))W", sub: "System", color: Theme.blue)
+                // On the adapter the Mac is always drawing; an unknown figure is not zero.
+                flow(active: systemW.map { $0 > 0.1 } ?? snap.isACPower, color: Theme.blue, reverse: false)
+                node(icon: "laptopcomputer", label: systemW.map { "\(String(format: "%.1f", $0))W" } ?? "--", sub: "System", color: Theme.blue)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spokenSummary(snap))
             if snap.adapterUnderpowered {
                 Text("Adapter may be underpowered for the current load")
                     .font(.system(size: 10)).foregroundColor(Theme.orange)
@@ -57,7 +62,7 @@ struct PowerFlowView: View {
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 2)
                 if active {
                     // 30 frames a second is smooth for 4 pt dots and half the work of 60.
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated)) { context in
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || reduceMotion)) { context in
                         let phase = Self.phase(at: context.date)
                         ZStack {
                             ForEach(0..<3, id: \.self) { i in
@@ -70,6 +75,17 @@ struct PowerFlowView: View {
                 }
             }.frame(maxHeight: .infinity, alignment: .center)
         }.frame(height: 24)
+    }
+
+    // One sentence for VoiceOver in place of the three nodes and the moving dots.
+    static func spokenSummary(_ snap: BatterySnapshot) -> String {
+        let adapter = snap.isACPower ? (snap.adapterWatts.map { "Adapter rated \($0) watts" } ?? "Adapter connected") : "No adapter"
+        let w = snap.batteryWatts
+        let battery = "battery \(snap.percent) percent, " +
+            (w > 0.5 ? String(format: "charging at %.1f watts", w)
+             : w < -0.5 ? String(format: "discharging at %.1f watts", -w) : "idle")
+        let system = snap.systemWatts.map { String(format: "system drawing %.1f watts", $0) } ?? "system draw unknown"
+        return "Power flow. \(adapter), \(battery), \(system)."
     }
 
     // Where in the cycle the dots are at `date`, 0 up to (not including) 1.

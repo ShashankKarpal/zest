@@ -20,12 +20,15 @@ final class BatteryHistory: ObservableObject {
 
     init() { load() }
 
-    // Called on battery refresh; records at most one sample per calendar day.
+    // Called on battery refresh; records at most one sample per calendar day. The file is
+    // written only when the day's stored values change (until v3.1.2 it was rewritten on
+    // every snapshot change, 4 times in 90 s at rest). Temperature is kept to 0.1 C.
     func record(_ snap: BatterySnapshot) {
         guard snap.maxCapacityPercent != nil || snap.cycleCount != nil else { return }
         let day = Self.dayKey()
-        let sample = Sample(day: day, maxCapacity: snap.maxCapacityPercent, cycles: snap.cycleCount, tempC: snap.temperatureC, ts: Date().timeIntervalSince1970)
+        let sample = Sample(day: day, maxCapacity: snap.maxCapacityPercent, cycles: snap.cycleCount, tempC: Self.roundedTemp(snap.temperatureC), ts: Date().timeIntervalSince1970)
         if let idx = samples.firstIndex(where: { $0.day == day }) {
+            guard !Self.sameValues(samples[idx], sample) else { return }
             samples[idx] = sample
         } else {
             samples.append(sample)
@@ -34,6 +37,11 @@ final class BatteryHistory: ObservableObject {
         // keep two years of daily points
         if samples.count > 730 { samples.removeFirst(samples.count - 730) }
         save()
+    }
+
+    static func roundedTemp(_ t: Double?) -> Double? { t.map { ($0 * 10).rounded() / 10 } }
+    static func sameValues(_ a: Sample, _ b: Sample) -> Bool {
+        a.day == b.day && a.maxCapacity == b.maxCapacity && a.cycles == b.cycles && a.tempC == b.tempC
     }
 
     // Estimated cycles/month and a simple linear projection of when capacity hits 80%.

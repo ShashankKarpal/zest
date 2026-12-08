@@ -50,6 +50,8 @@ struct DropdownView: View {
                             Spacer()
                             Text("\(Int(app.value.rounded())) ms/s").font(.system(size: 10)).foregroundColor(grade.color)
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(app.name), \(Int(app.value.rounded())) milliseconds of CPU per second, \(grade.label)")
                     }
                 }
 

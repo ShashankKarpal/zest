@@ -22,7 +22,9 @@ enum AppIcon {
         if n.contains("windowserver") || n.contains("dock") || n.contains("controlcenter") { return "macwindow" }
         if n == "kernel_task" || n == "launchd" || n.contains("kernel") { return "cpu" }
         if n.contains("python") || n.contains("node") || n.contains("ruby") || n.contains("perl") || n.contains("java") { return "terminal" }
-        if n.contains("chrome") || n.contains("safari") || n.contains("firefox") || n.contains("arc") || n.contains("browser") { return "globe" }
+        // The Arc browser by its own name ("Arc", "Arc Helper"); a bare "arc" substring also
+        // caught daemons such as searchpartyd.
+        if n.contains("chrome") || n.contains("safari") || n.contains("firefox") || n == "arc" || n.hasPrefix("arc ") || n.contains("browser") { return "globe" }
         // daemons / agents: lowercase service-like names
         if n.contains("agent") || n.contains("daemon") || n.contains("helper") || n.contains("service") || (n == n.lowercased() && !n.contains(" ") && n.hasSuffix("d")) { return "gearshape" }
         return "app"

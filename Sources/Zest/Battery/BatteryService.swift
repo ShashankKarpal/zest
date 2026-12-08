@@ -145,6 +145,12 @@ final class BatteryService: ObservableObject {
         if let ch = dict["IsCharging"] as? Bool { snap.isCharging = ch }
         if let full = dict["FullyCharged"] as? Bool { snap.fullyCharged = full }
 
+        // What the adapter delivers now, in mW. Present on macOS 27 (refreshed about once a
+        // minute, UpdateTime) and 0 on battery. Set every time so a vanished key reads as
+        // unknown, never as a stale value.
+        let telemetry = dict["PowerTelemetryData"] as? [String: Any] ?? [:]
+        snap.systemPowerInWatts = (telemetry["SystemPowerIn"] as? Int).map { Double($0) / 1000.0 }
+
         if let ad = dict["AdapterDetails"] as? [String: Any] {
             snap.adapterWatts = ad["Watts"] as? Int
             snap.adapterName = ad["Name"] as? String
@@ -198,11 +204,15 @@ final class BatteryService: ObservableObject {
         var condition: String?
     }
 
-    // Registry-only view: exact cycle count, capacity as a raw/design fallback ratio.
+    // Registry-only view: exact cycle count, capacity as a raw/design fallback ratio. Reads
+    // both layouts (macOS 27 keeps the capacities in BatteryData). Used only until the
+    // hourly system_profiler result lands, or if it fails.
     static func health(fromRegistry dict: [String: Any]) -> Health {
+        let data = dict["BatteryData"] as? [String: Any] ?? [:]
         let cycles = dict["CycleCount"] as? Int
         var maxCap: Int? = nil
-        if let d = dict["DesignCapacity"] as? Int, let m = dict["AppleRawMaxCapacity"] as? Int, d > 0 {
+        if let d = (dict["DesignCapacity"] as? Int) ?? (data["DesignCapacity"] as? Int),
+           let m = (dict["AppleRawMaxCapacity"] as? Int) ?? (data["FullChargeCapacity"] as? Int), d > 0 {
             maxCap = Int((Double(m) / Double(d) * 100).rounded())
         }
         return Health(cycles: cycles, maxCap: maxCap, condition: nil)

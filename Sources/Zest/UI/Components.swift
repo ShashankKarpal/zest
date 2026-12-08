@@ -49,6 +49,8 @@ struct ArcGauge: View {
         }
         .frame(height: gaugeHeight)
         .clipped()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(big), \(small.lowercased())")
     }
 }
 

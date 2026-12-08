@@ -79,17 +79,26 @@ final class MenuBarIconUpdater {
 
     // With nothing to draw into (no status button), nothing is recorded as shown and the
     // update is tried again a second later, so the icon cannot stay blank on a steady battery.
+    // After 30 misses in a row it slows to one try every 30 s (it used to retry every second
+    // forever), so a button that turns up late is still drawn.
+    static let maxBlankRetries = 30
+    static let slowRetryInterval: TimeInterval = 30
+    private(set) var blankRetries = 0
+    static func retryDelay(afterMisses n: Int) -> TimeInterval { n < maxBlankRetries ? 1 : slowRetryInterval }
     func updateNow() {
         guard canDraw() else {
             guard !pending else { return }
+            let delay = Self.retryDelay(afterMisses: blankRetries)
+            blankRetries += 1
             pending = true
-            schedule(1) { [weak self] in
+            schedule(delay) { [weak self] in
                 guard let self else { return }
                 self.pending = false
                 self.updateNow()
             }
             return
         }
+        blankRetries = 0
         let next = current()
         if next.glyph != shown?.glyph { setImage(next.glyph) }
         if shown == nil || next.title != shown?.title { setTitle(next.title) }

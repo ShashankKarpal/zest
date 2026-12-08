@@ -67,6 +67,8 @@ struct EnergyInsightsView: View {
                     }
                     MeterBar(pct: app.value / maxV * 100, color: grade.color, height: 5)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(app.name), \(fmt(app.value)) \(unit), \(grade.label)\(app.isMisbehaving ? ", misbehaving" : "")")
             }
 
             HStack(spacing: 12) {
@@ -79,7 +81,7 @@ struct EnergyInsightsView: View {
 
             Text(energy.usingPowermetrics
                  ? "Unit: CPU ms/s per app, from powermetrics. Milliseconds of CPU time used per second. Computed locally; higher means more battery drain."
-                 : "Unit: CPU %-share proxy per app (ps). Grant the powermetrics sudoers line for true powermetrics ms/s. Computed locally.")
+                 : "Estimate: CPU ms/s per app from ps (percent of one core x 10). Install the optional helper for true powermetrics ms/s. Computed locally.")
                 .font(.system(size: 9)).foregroundColor(Theme.ghost).fixedSize(horizontal: false, vertical: true)
         }
     }

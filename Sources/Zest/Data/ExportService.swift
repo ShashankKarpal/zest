@@ -81,8 +81,7 @@ final class ExportService {
     func writeWeeklyReport() -> URL {
         let snap = battery.snapshot
         let proj = history.projection
-        let df = DateFormatter(); df.dateFormat = "yyyy-'W'ww"
-        let week = df.string(from: Date())
+        let week = TimeKeys.isoWeekKey()
         var md = "# Zest weekly battery report (\(week))\n\n"
         md += "Generated \(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .short))\n\n"
         md += "## Battery health\n\n"

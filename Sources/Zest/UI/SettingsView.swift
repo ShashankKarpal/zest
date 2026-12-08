@@ -43,7 +43,6 @@ struct SettingsView: View {
     private var menuBarTab: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHead(label: "MENU BAR ICON")
-            toggle("Show percent inside icon", get: { state.config.menuBar.showPercentInsideIcon }, set: { state.config.menuBar.showPercentInsideIcon = $0; save() })
             toggle("Show time remaining instead of %", get: { state.config.menuBar.showTimeRemaining }, set: { state.config.menuBar.showTimeRemaining = $0; save() })
             toggle("Status colors (green/amber/red)", get: { state.config.menuBar.statusColors }, set: { state.config.menuBar.statusColors = $0; save() })
             toggle("Hide the number (minimal)", get: { state.config.menuBar.hideNumber }, set: { state.config.menuBar.hideNumber = $0; save() })
@@ -135,18 +134,18 @@ struct SettingsView: View {
             ForEach($config.alerts) { $rule in
                 VStack(spacing: 8) {
                     HStack {
-                        Toggle("", isOn: $rule.enabled).labelsHidden().onChange(of: rule.enabled) { _ in save() }
-                        Stepper("At \(rule.threshold)%", value: $rule.threshold, in: 1...100).onChange(of: rule.threshold) { _ in save() }.font(.system(size: 12))
+                        Toggle("", isOn: $rule.enabled).labelsHidden().onChange(of: rule.enabled) { save() }
+                        Stepper("At \(rule.threshold)%", value: $rule.threshold, in: 1...100).onChange(of: rule.threshold) { save() }.font(.system(size: 12))
                         Picker("", selection: $rule.direction) { Text("falling").tag(AlertDirection.falling); Text("rising").tag(AlertDirection.rising) }
-                            .frame(width: 100).onChange(of: rule.direction) { _ in save() }
+                            .frame(width: 100).onChange(of: rule.direction) { save() }
                         Spacer()
                         Button(role: .destructive) { config.alerts.removeAll { $0.id == rule.id }; save() } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundColor(Theme.red)
                     }
                     HStack {
-                        Toggle("Glow", isOn: $rule.glow).onChange(of: rule.glow) { _ in save() }.font(.system(size: 11))
-                        Toggle("Persistent", isOn: $rule.persistent).onChange(of: rule.persistent) { _ in save() }.font(.system(size: 11))
-                        Picker("Sound", selection: $rule.sound) { ForEach(sounds, id: \.self) { Text($0).tag($0) } }.onChange(of: rule.sound) { _ in save() }.frame(width: 130)
-                        Picker("Where", selection: $rule.position) { ForEach(PillPosition.allCases, id: \.self) { Text($0.label).tag($0) } }.onChange(of: rule.position) { _ in save() }.frame(width: 130)
+                        Toggle("Glow", isOn: $rule.glow).onChange(of: rule.glow) { save() }.font(.system(size: 11))
+                        Toggle("Persistent", isOn: $rule.persistent).onChange(of: rule.persistent) { save() }.font(.system(size: 11))
+                        Picker("Sound", selection: $rule.sound) { ForEach(sounds, id: \.self) { Text($0).tag($0) } }.onChange(of: rule.sound) { save() }.frame(width: 130)
+                        Picker("Where", selection: $rule.position) { ForEach(PillPosition.allCases, id: \.self) { Text($0.label).tag($0) } }.onChange(of: rule.position) { save() }.frame(width: 130)
                     }
                 }
                 .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.tileBG))
@@ -160,10 +159,10 @@ struct SettingsView: View {
             SectionHead(label: "LIFECYCLE ALERTS")
             ForEach($config.lifecycle) { $rule in
                 HStack {
-                    Toggle(rule.event.label, isOn: $rule.enabled).onChange(of: rule.enabled) { _ in save() }.font(.system(size: 12))
+                    Toggle(rule.event.label, isOn: $rule.enabled).onChange(of: rule.enabled) { save() }.font(.system(size: 12))
                     Spacer()
-                    Toggle("Glow", isOn: $rule.glow).onChange(of: rule.glow) { _ in save() }.font(.system(size: 11))
-                    Picker("Sound", selection: $rule.sound) { ForEach(sounds, id: \.self) { Text($0).tag($0) } }.onChange(of: rule.sound) { _ in save() }.frame(width: 130)
+                    Toggle("Glow", isOn: $rule.glow).onChange(of: rule.glow) { save() }.font(.system(size: 11))
+                    Picker("Sound", selection: $rule.sound) { ForEach(sounds, id: \.self) { Text($0).tag($0) } }.onChange(of: rule.sound) { save() }.frame(width: 130)
                 }.padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.tileBG))
             }
         }
@@ -210,6 +209,7 @@ struct SettingsView: View {
             SectionHead(label: "ADVANCED (PERMISSION REQUIRED)")
             toggle("Auto-dismiss macOS battery notifications", get: { state.config.autoDismissMacAlerts }, set: { on in
                 state.config.autoDismissMacAlerts = on; save()
+                state.updateAutoDismissTimer()
                 if on && !MacAlertDismisser.trusted() { MacAlertDismisser.requestAccess() }
             })
             Text(MacAlertDismisser.trusted()

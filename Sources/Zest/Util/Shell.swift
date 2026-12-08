@@ -6,12 +6,46 @@ import Foundation
 enum Shell {
     @discardableResult
     static func run(_ command: String, timeout: TimeInterval = 15) -> String {
+        launch("/bin/bash", ["-c", command], timeout: timeout)
+    }
+
+    // Runs one program directly, without a shell: one process fewer, and its pid is the
+    // program's own (bash -c forks the command, so its pid is not the command's).
+    @discardableResult
+    static func exec(_ path: String, _ arguments: [String], timeout: TimeInterval = 15) -> String {
+        launch(path, arguments, timeout: timeout)
+    }
+
+    // Pids of the processes Zest started in the last `seconds`. The energy sampler leaves
+    // them out of the per-app list, because their CPU time already counts in Zest's own row
+    // (getrusage RUSAGE_CHILDREN, once they are reaped).
+    static func recentPIDs(within seconds: TimeInterval) -> Set<Int32> { spawned.recent(within: seconds) }
+
+    private static let spawned = SpawnLog()
+
+    private final class SpawnLog {
+        private var entries: [(pid: Int32, at: Date)] = []
+        private let lock = NSLock()
+        func add(_ pid: Int32) {
+            lock.lock(); defer { lock.unlock() }
+            let cutoff = Date().addingTimeInterval(-120)
+            entries.removeAll { $0.at < cutoff }
+            entries.append((pid, Date()))
+        }
+        func recent(within seconds: TimeInterval) -> Set<Int32> {
+            lock.lock(); defer { lock.unlock() }
+            let cutoff = Date().addingTimeInterval(-seconds)
+            return Set(entries.filter { $0.at >= cutoff }.map(\.pid))
+        }
+    }
+
+    private static func launch(_ path: String, _ arguments: [String], timeout: TimeInterval) -> String {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = ["-c", command]
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = arguments
         let out = Pipe()
         p.standardOutput = out
-        p.standardError = Pipe()
+        p.standardError = FileHandle.nullDevice   // nobody reads it; a full pipe would block the child
 
         // Block on semaphores instead of polling: the old loop woke every 20 ms for the
         // whole life of the child, which for a 3 s panel script was 150 wakeups per run.
@@ -19,6 +53,7 @@ enum Shell {
         let drained = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in exited.signal() }
         do { try p.run() } catch { return "" }
+        spawned.add(p.processIdentifier)
 
         let box = OutputBox()
         let handle = out.fileHandleForReading

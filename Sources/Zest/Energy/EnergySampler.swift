@@ -9,7 +9,7 @@ import Combine
 // has actually been collected. History starts only when the app is first run, so the views
 // honestly report the real data span (for example, "collected over the last 3h") rather than
 // implying a full week or month. Nothing is fabricated. powermetrics summary rows
-// (ALL_TASKS, DEAD_TASKS) and Zest's own measurement helpers are filtered out.
+// (ALL_TASKS, DEAD_TASKS) are filtered out; Zest's own row is measured (see ownCPUSeconds).
 final class EnergySampler: ObservableObject {
     struct AppEnergy: Identifiable, Equatable {
         var id: String { name }
@@ -50,26 +50,6 @@ final class EnergySampler: ObservableObject {
     static let hourlyRetention: TimeInterval = 7 * 86400
     private var firstTS: Double = 0
 
-    // powermetrics summary rows are totals, not processes, so they are always excluded.
-    private let summaryRows: Set<String> = ["ALL_TASKS", "DEAD_TASKS"]
-    // Full honesty: nothing else is hidden. The CLI tools Zest itself spawns to sample energy
-    // are folded into "Zest" so its own monitoring cost is attributed to Zest rather than
-    // appearing as mystery processes or being dropped.
-    private let foldToZest: Set<String> = [
-        "powermetrics", "top", "ioreg", "ps", "jq", "system_profiler", "ccusage", "ccusage1",
-        "ccusage2", "arp", "sysctl", "vm_stat", "pmset", "memory_pressure", "pagesize", "df",
-        "plutil", "scutil", "netstat", "ifconfig", "route", "curl", "sw_vers", "stat", "wc",
-        "tr", "grep", "find", "sed", "awk", "cat", "date", "sleep", "nohup", "env",
-        "bash", "sh", "zsh", "sudo", "zest-smc"
-    ]
-
-    // Returns the display name to accumulate under, or nil to skip. Everything real is kept;
-    // Zest's own sampling tools fold into "Zest".
-    private func mapped(_ name: String) -> String? {
-        if name.isEmpty || summaryRows.contains(name) { return nil }
-        if foldToZest.contains(name) { return "Zest" }
-        return name
-    }
 
     // All sampling and every touch of `hourly` / `hourlyCount` happen on this one serial
     // queue. The old code dispatched each tick to the global pool, so a powermetrics run
@@ -92,54 +72,142 @@ final class EnergySampler: ObservableObject {
         sampleQueue.async {
             let (live, pm) = self.readLiveEnergy()
             self.recordHistory(live)
-            let win = self.buildWindows(live)
+            let win = self.buildWindows(live, estimate: !pm)
             DispatchQueue.main.async { self.window = win; self.usingPowermetrics = pm; self.inFlight = false }
         }
     }
 
+    // powermetrics summary rows are totals, not processes, so they are always excluded.
+    static let summaryRows: Set<String> = ["ALL_TASKS", "DEAD_TASKS"]
+
+    // Zest's own row is measured, not sampled: Zest's CPU time plus that of every child it
+    // has started and reaped (sudo, powermetrics, ps, ioreg, system_profiler, bash), from
+    // getrusage, as ms/s over the time since the previous sample. Up to v3.1.2 any process
+    // on the Mac named bash, grep, sudo, curl and so on was added to "Zest" by name, so a
+    // busy Terminal showed up as Zest; and powermetrics counted itself during its own 400 ms
+    // window, which then stood for the whole 12 s interval. The processes Zest started are
+    // left out of the sampled list instead (by pid, and powermetrics and zest-smc by name,
+    // since sudo starts them), so no other app's work lands on Zest. Known overlap: a
+    // grandchild (system_profiler under a `Shell.run` bash, node under a panel script)
+    // still shows under its own name while it runs, and once reaped its time is in Zest's
+    // row as well, so that work is counted twice.
+    private var msScaleSince: Double = 0   // see misbehaving(); 0 means no old-scale hours
+    private var lastOwnCPU: Double?
+    private var lastOwnAt: Date?
+    static let ownHelperNames: Set<String> = ["powermetrics", "zest-smc"]
+
+    static func ownCPUSeconds() -> Double {
+        var me = rusage(), kids = rusage()
+        getrusage(RUSAGE_SELF, &me)
+        getrusage(RUSAGE_CHILDREN, &kids)
+        func sec(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000 }
+        return sec(me.ru_utime) + sec(me.ru_stime) + sec(kids.ru_utime) + sec(kids.ru_stime)
+    }
+
+    // ms/s since the previous call; nil on the first call. sampleQueue only.
+    private func ownMsPerSecond(now: Date = Date()) -> Double? {
+        let cpu = Self.ownCPUSeconds()
+        defer { lastOwnCPU = cpu; lastOwnAt = now }
+        guard let c0 = lastOwnCPU, let t0 = lastOwnAt else { return nil }
+        return Self.msPerSecond(cpuSeconds: cpu - c0, over: now.timeIntervalSince(t0))
+    }
+    static func msPerSecond(cpuSeconds: Double, over seconds: TimeInterval) -> Double? {
+        guard seconds > 1 else { return nil }
+        return max(0, cpuSeconds / seconds * 1000)
+    }
+
+    // Returns the display name to accumulate under, or nil to skip. Pure, for tests.
+    static func mapped(_ name: String, pid: Int32?, ownPIDs: Set<Int32>, selfPID: Int32 = getpid()) -> String? {
+        if name.isEmpty || summaryRows.contains(name) { return nil }
+        if let pid, pid == selfPID || ownPIDs.contains(pid) { return nil }
+        if ownHelperNames.contains(name) { return nil }
+        return name
+    }
+
     private func readLiveEnergy() -> ([String: Double], Bool) {
-        if let pm = readPowermetricsEnergy(), !pm.isEmpty { return (pm, true) }
-        return (readCPUProxy(), false)
+        var totals: [String: Double]
+        var pm = false
+        if let t = readPowermetricsEnergy(), !t.isEmpty { totals = t; pm = true } else { totals = readCPUProxy() }
+        // After the sampler's own children have been reaped, so their time is included.
+        if let own = ownMsPerSecond(), own > 0.5 { totals["Zest", default: 0] += own }
+        return (totals, pm)
     }
 
     private func readPowermetricsEnergy() -> [String: Double]? {
+        // Same argument vector as the sudoers grant; zest-smc/test-helper.sh reads this string.
         let out = Shell.run("sudo -n /usr/bin/powermetrics --samplers tasks -n 1 -i 400 2>/dev/null", timeout: 6)
         guard out.lowercased().contains("ms/s") else { return nil }
+        let own = Shell.recentPIDs(within: 30)
+        return Self.parsePowermetrics(out, mapped: { name, pid in Self.mapped(name, pid: pid, ownPIDs: own) })
+    }
+
+    // Pure, so the table parse is testable.
+    static func parsePowermetrics(_ out: String, mapped: (String, Int32?) -> String?) -> [String: Double]? {
         var totals: [String: Double] = [:]
         var inTable = false
         for line in out.components(separatedBy: "\n") {
             if line.contains("ID") && line.lowercased().contains("cpu ms/s") { inTable = true; continue }
             guard inTable else { continue }
             let toks = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
-            guard toks.count >= 3, let pidIdx = toks.firstIndex(where: { Int($0) != nil }), pidIdx >= 1, pidIdx + 1 < toks.count else { continue }
+            // The pid is the whole number right before the CPU ms/s value (always printed with
+            // decimals), so a number inside a name ("Foo 2") is not taken for the pid.
+            guard toks.count >= 3,
+                  let pidIdx = toks.indices.dropFirst().first(where: { i in
+                      i + 1 < toks.count && Int(toks[i]) != nil && toks[i + 1].contains(".") && Double(toks[i + 1]) != nil
+                  }) else { continue }
             let raw = toks[0..<pidIdx].joined(separator: " ")
-            guard let name = mapped(appName(from: raw)), let cpuMs = Double(toks[pidIdx + 1]), cpuMs > 0.5 else { continue }
+            guard let name = mapped(appName(from: raw), Int32(toks[pidIdx])), let cpuMs = Double(toks[pidIdx + 1]), cpuMs > 0.5 else { continue }
             totals[name, default: 0] += cpuMs
         }
         return totals.isEmpty ? nil : totals
     }
 
+    // Without the powermetrics grant: ps reports percent of one core (100 = one busy core),
+    // and the ms/s scale has one busy core at 1000, so each value is multiplied by 10. ps
+    // %CPU is a decaying average, so this is an estimate (the footnote says so).
     private func readCPUProxy() -> [String: Double] {
-        let out = Shell.run("/bin/ps -Aceo pcpu,comm 2>/dev/null", timeout: 6)
+        let out = Shell.exec("/bin/ps", ["-Aceo", "pid,pcpu,comm"], timeout: 6)
+        let own = Shell.recentPIDs(within: 30)
+        return Self.parsePS(out, mapped: { name, pid in Self.mapped(name, pid: pid, ownPIDs: own) })
+    }
+
+    static func parsePS(_ out: String, mapped: (String, Int32?) -> String?) -> [String: Double] {
         var totals: [String: Double] = [:]
         for line in out.components(separatedBy: "\n").dropFirst() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard let spaceIdx = trimmed.firstIndex(of: " ") else { continue }
-            let cpuStr = String(trimmed[..<spaceIdx])
-            let comm = String(trimmed[trimmed.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespaces)
-            guard let cpu = Double(cpuStr), cpu > 0.1 else { continue }
-            guard let name = mapped(appName(from: comm)) else { continue }
-            totals[name, default: 0] += cpu
+            let toks = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard toks.count == 3, let pid = Int32(toks[0]), let cpu = Double(toks[1]), cpu > 0.1 else { continue }
+            let comm = toks[2].trimmingCharacters(in: .whitespaces)
+            guard let name = mapped(appName(from: comm), pid) else { continue }
+            totals[name, default: 0] += cpu * 10
         }
         return totals
     }
 
-    private func appName(from comm: String) -> String {
+    // Native Swift strings only: a name from NSString.lastPathComponent stays bridged, and
+    // every dictionary lookup on it in the window averages went through the slow
+    // Unicode-normalizing compare (sample of v3.1.2 at rest, 2026-12-08).
+    static func appName(from comm: String) -> String {
         if let r = comm.range(of: ".app/") {
             let before = comm[..<r.lowerBound]
             if let slash = before.range(of: "/", options: .backwards) { return String(before[slash.upperBound...]) }
+            return String(before)
         }
-        return (comm as NSString).lastPathComponent
+        return comm.split(separator: "/").last.map(String.init) ?? comm
+    }
+
+    // A dictionary decoded by JSONSerialization keeps bridged NSString keys; copy them into
+    // native Swift strings once at load.
+    static func nativeKeys<V>(_ d: [String: V]) -> [String: V] {
+        var out: [String: V] = [:]
+        out.reserveCapacity(d.count)
+        for (k, v) in d { out[String(decoding: Array(k.utf8), as: UTF8.self)] = v }
+        return out
+    }
+    static func nativeKeys(_ d: [String: [String: Double]]) -> [String: [String: Double]] {
+        var out: [String: [String: Double]] = [:]
+        out.reserveCapacity(d.count)
+        for (k, v) in d { out[String(decoding: Array(k.utf8), as: UTF8.self)] = nativeKeys(v) as [String: Double] }
+        return out
     }
 
     // Keys are UTC (TimeKeys) since 2026-09-05; the parsed-key cache is confined to
@@ -194,12 +262,12 @@ final class EnergySampler: ObservableObject {
     // Called from AppState.shutdown() so the last few minutes survive a quit.
     func flush() { sampleQueue.sync { saveHistory() } }
 
-    private func buildWindows(_ live: [String: Double]) -> Window {
+    private func buildWindows(_ live: [String: Double], estimate: Bool) -> Window {
         var w = Window()
         w.startedAt = firstTS > 0 ? Date(timeIntervalSince1970: firstTS) : nil
         w.spanHours = firstTS > 0 ? (Date().timeIntervalSince1970 - firstTS) / 3600 : 0
         w.live = live.sorted { $0.value > $1.value }.prefix(8).map {
-            AppEnergy(name: $0.key, value: $0.value, isMisbehaving: isMisbehaving($0.key, current: $0.value))
+            AppEnergy(name: $0.key, value: $0.value, isMisbehaving: isMisbehaving($0.key, current: $0.value, estimate: estimate))
         }
         w.significant = significantApps(live)
         w.totalLive = live.values.reduce(0, +)
@@ -265,8 +333,19 @@ final class EnergySampler: ObservableObject {
         return name
     }
 
-    private func isMisbehaving(_ app: String, current: Double) -> Bool {
-        current > max(50, sevenDayAverage(app) * 2)
+    private func isMisbehaving(_ app: String, current: Double, estimate: Bool) -> Bool {
+        Self.misbehaving(current: current, sevenDayAverage: sevenDayAverage(app), estimate: estimate,
+                         scaleSince: msScaleSince, now: Date().timeIntervalSince1970)
+    }
+    // An app is flagged when it runs at more than twice its 7-day average (and over 50). The
+    // ps estimate was 10 times smaller up to v3.1.2, so for 7 days after the upgrade the
+    // stored averages are on the old scale and every busy app would be flagged; in estimate
+    // mode the flag waits until those hours have left the window. powermetrics values never
+    // changed scale.
+    static func misbehaving(current: Double, sevenDayAverage avg: Double, estimate: Bool,
+                            scaleSince: Double, now: Double) -> Bool {
+        if estimate, scaleSince > 0, now - scaleSince < 7 * 86400 { return false }
+        return current > max(50, avg * 2)
     }
     private func sevenDayAverage(_ app: String) -> Double {
         let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: Date())!
@@ -314,20 +393,28 @@ final class EnergySampler: ObservableObject {
         if let data = try? JSONSerialization.data(withJSONObject: payload) { try? data.write(to: historyURL, options: .atomic) }
     }
     private func saveMeta() {
-        let meta: [String: Any] = ["firstTS": firstTS, "keyZone": Self.keyZoneTag]
+        let meta: [String: Any] = ["firstTS": firstTS, "keyZone": Self.keyZoneTag, "msScaleSince": msScaleSince]
         if let data = try? JSONSerialization.data(withJSONObject: meta) { try? data.write(to: metaURL, options: .atomic) }
     }
     private func loadHistory() {
         if let data = try? Data(contentsOf: historyURL), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            hourly = (obj["hourly"] as? [String: [String: Double]]) ?? [:]
-            hourlyCount = (obj["counts"] as? [String: Int]) ?? [:]
-            daily = (obj["daily"] as? [String: [String: Double]]) ?? [:]
-            dailyCount = (obj["dailyCounts"] as? [String: Int]) ?? [:]
+            hourly = Self.nativeKeys((obj["hourly"] as? [String: [String: Double]]) ?? [:])
+            hourlyCount = Self.nativeKeys((obj["counts"] as? [String: Int]) ?? [:])
+            daily = Self.nativeKeys((obj["daily"] as? [String: [String: Double]]) ?? [:])
+            dailyCount = Self.nativeKeys((obj["dailyCounts"] as? [String: Int]) ?? [:])
         }
         var keyZone: String? = nil
+        var scaleTag: Double? = nil
         if let data = try? Data(contentsOf: metaURL), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             firstTS = (obj["firstTS"] as? Double) ?? 0
             keyZone = obj["keyZone"] as? String
+            scaleTag = obj["msScaleSince"] as? Double
+        }
+        // A history from before v3.2.0 has no msScaleSince: its ps-estimate hours are on the
+        // old scale, so start the 7-day wait now. An empty history has nothing old (0).
+        if let t = scaleTag { msScaleSince = t } else {
+            msScaleSince = hourly.isEmpty ? 0 : Date().timeIntervalSince1970
+            if keyZone == Self.keyZoneTag { saveMeta() }   // the branches below save it otherwise
         }
         // One-time migration: histories written before 2026-09-05 carry local-zone keys
         // and no keyZone tag. Re-key them in the zone this Mac is in right now (the zone

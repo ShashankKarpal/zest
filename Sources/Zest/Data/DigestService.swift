@@ -6,8 +6,7 @@ import Combine
 // running, it falls back to a locally-composed summary so the feature still works.
 //
 // It also surfaces a local "late-night high-drain" signal from Zest's own energy history.
-// The deeper correlation with HRV and sleep lives in the Claude health copilot (which has
-// the Whoop and Apple Health data); this app only nudges from what it can see locally.
+// This app only nudges from what it can see locally; it reads no health data.
 final class DigestService: ObservableObject {
     @Published private(set) var digest = ""
     @Published private(set) var busy = false
@@ -45,7 +44,8 @@ final class DigestService: ObservableObject {
         lines.append("Charge: \(s.percent)%, \(s.isCharging ? "charging" : (s.isACPower ? "on adapter" : "on battery")).")
         if let c = s.maxCapacityPercent, let cy = s.cycleCount { lines.append("Health: \(c)% capacity, \(cy) cycles, \(s.condition ?? "").") }
         if let t = s.temperatureC { lines.append("Temperature: \(String(format: "%.1f", t)) C.") }
-        lines.append("System draw: \(String(format: "%.1f", s.systemWatts)) W; adapter \(s.adapterWatts.map { "\($0) W" } ?? "n/a").")
+        let draw = s.systemWatts.map { String(format: "%.1f W", $0) } ?? "unknown"
+        lines.append("System draw: \(draw); adapter \(s.adapterWatts.map { "\($0) W" } ?? "n/a").")
         let top = energy.window.last24h.prefix(5).map { "\($0.name) \(Int($0.value)) ms/s" }.joined(separator: ", ")
         if !top.isEmpty { lines.append("Top energy apps (24h avg): \(top).") }
         if let ln = lateNightHighDrain() { lines.append(ln) }

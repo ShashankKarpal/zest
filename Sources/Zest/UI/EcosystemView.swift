@@ -30,7 +30,7 @@ struct EcosystemView: View {
             Divider1()
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    TextField("Device name (for example, Shanky iPhone)", text: $newName).textFieldStyle(.roundedBorder).font(.system(size: 12))
+                    TextField("Device name (for example, My iPhone)", text: $newName).textFieldStyle(.roundedBorder).font(.system(size: 12))
                     Picker("", selection: $newType) { ForEach(EcoDeviceType.allCases, id: \.self) { Text($0.label).tag($0) } }.frame(width: 110)
                     Button("Add") { addManual() }.font(.system(size: 11))
                 }

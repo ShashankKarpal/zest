@@ -87,7 +87,6 @@ enum MenuBarClaudeMode: String, Codable, CaseIterable {
 }
 
 struct MenuBarStyle: Codable, Equatable {
-    var showPercentInsideIcon: Bool = true
     var showTimeRemaining: Bool = false      // show time instead of %
     var statusColors: Bool = true            // color icon by level/charge
     var hideNumber: Bool = false             // clean minimal look
@@ -96,10 +95,11 @@ struct MenuBarStyle: Codable, Equatable {
 
     init() {}
     // Tolerant decode so a saved config from an earlier build keeps its other menu bar prefs.
-    enum CodingKeys: String, CodingKey { case showPercentInsideIcon, showTimeRemaining, statusColors, hideNumber, darkGlyph, claudeMode }
+    // A saved showPercentInsideIcon (a toggle that drew nothing, removed in v3.2.0) is
+    // ignored on read and dropped on the next save.
+    enum CodingKeys: String, CodingKey { case showTimeRemaining, statusColors, hideNumber, darkGlyph, claudeMode }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
-        showPercentInsideIcon = (try? c.decode(Bool.self, forKey: .showPercentInsideIcon)) ?? true
         showTimeRemaining = (try? c.decode(Bool.self, forKey: .showTimeRemaining)) ?? false
         statusColors = (try? c.decode(Bool.self, forKey: .statusColors)) ?? true
         hideNumber = (try? c.decode(Bool.self, forKey: .hideNumber)) ?? false
@@ -183,7 +183,7 @@ struct EcoDevice: Codable, Identifiable, Equatable {
 final class AppConfig: ObservableObject, Codable {
     @Published var menuBar = MenuBarStyle()
     @Published var alerts: [BatteryAlertRule] = AppConfig.defaultAlerts()
-    @Published var lifecycle: [LifecycleRule] = LifecycleEvent.allCases.map { LifecycleRule(event: $0, enabled: $0 == .chargedAbove80) }
+    @Published var lifecycle: [LifecycleRule] = AppConfig.defaultLifecycle()
     @Published var deviceAlerts: [DeviceAlertRule] = []
     @Published var hiddenDevices: [String] = []
     @Published var chargeLimit = ChargeLimitConfig()
@@ -207,8 +207,16 @@ final class AppConfig: ObservableObject, Codable {
             BatteryAlertRule(threshold: 20, direction: .falling, colorHex: 0xF59E0B, position: .topRight),
             BatteryAlertRule(threshold: 10, direction: .falling, glow: true, colorHex: 0xF97316, position: .topRight),
             BatteryAlertRule(threshold: 5, direction: .falling, persistent: true, glow: true, sound: "Sosumi", colorHex: 0xEF4444, position: .center),
-            BatteryAlertRule(threshold: 80, direction: .rising, glow: false, sound: "Glass", colorHex: 0x32D74B, position: .topRight)
+            // Off by default: the lifecycle rule "Charged to 80%" is the one default for 80
+            // percent. Both on fired two alerts at the same moment (review 2026-12-08, Z10).
+            BatteryAlertRule(threshold: 80, direction: .rising, enabled: false, glow: false, sound: "Glass", colorHex: 0x32D74B, position: .topRight)
         ]
+    }
+
+    // The one lifecycle default, for a fresh config and for a config without the key alike
+    // (until v3.1.2 a config without the key got all four on).
+    static func defaultLifecycle() -> [LifecycleRule] {
+        LifecycleEvent.allCases.map { LifecycleRule(event: $0, enabled: $0 == .chargedAbove80) }
     }
 
     // MARK: Codable
@@ -220,7 +228,7 @@ final class AppConfig: ObservableObject, Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         menuBar = (try? c.decode(MenuBarStyle.self, forKey: .menuBar)) ?? MenuBarStyle()
         alerts = (try? c.decode([BatteryAlertRule].self, forKey: .alerts)) ?? AppConfig.defaultAlerts()
-        lifecycle = (try? c.decode([LifecycleRule].self, forKey: .lifecycle)) ?? LifecycleEvent.allCases.map { LifecycleRule(event: $0) }
+        lifecycle = (try? c.decode([LifecycleRule].self, forKey: .lifecycle)) ?? AppConfig.defaultLifecycle()
         deviceAlerts = (try? c.decode([DeviceAlertRule].self, forKey: .deviceAlerts)) ?? []
         hiddenDevices = (try? c.decode([String].self, forKey: .hiddenDevices)) ?? []
         chargeLimit = (try? c.decode(ChargeLimitConfig.self, forKey: .chargeLimit)) ?? ChargeLimitConfig()

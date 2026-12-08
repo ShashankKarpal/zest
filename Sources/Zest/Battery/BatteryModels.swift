@@ -53,20 +53,33 @@ struct BatterySnapshot: Equatable {
         if w < -0.5 { return "discharging" }
         return "idle"
     }
-    // Wattage the system itself is consuming.
-    var systemWatts: Double {
-        if isACPower, let aw = adapterWatts {
-            // system = adapter output minus what is going into the battery
-            let toBattery = max(0, batteryWatts)
-            return max(0, Double(aw) - toBattery)
+    // What the adapter is delivering right now (PowerTelemetryData.SystemPowerIn, watts).
+    // The registry refreshes it about once a minute. nil when the key is missing.
+    var systemPowerInWatts: Double? = nil
+
+    // Wattage the system itself is consuming. nil when it cannot be known: on the adapter
+    // without SystemPowerIn. AdapterDetails.Watts is the adapter's rating, not a draw, so it
+    // is never used here (v3.1.2 showed the rating, 140.0 W, as the system draw).
+    var systemWatts: Double? {
+        if isACPower {
+            // system = power coming in from the adapter minus what is going into the battery.
+            // A running Mac always draws something, so zero or less means the once-a-minute
+            // value is stale (it reads 0 on battery and lags a fresh plug-in): unknown.
+            guard let pin = systemPowerInWatts else { return nil }
+            let w = pin - max(0, batteryWatts)
+            return w > 0 ? w : nil
         } else {
             // on battery: system draw equals battery discharge
             return abs(min(0, batteryWatts))
         }
     }
+    // On the adapter: the battery is draining anyway, or the draw is within 5 percent of the
+    // adapter's rating.
     var adapterUnderpowered: Bool {
-        guard isACPower, let aw = adapterWatts else { return false }
-        return systemWatts > Double(aw) + 2 || (isACPower && batteryWatts < -0.5)
+        guard isACPower, let aw = adapterWatts, aw > 0 else { return false }
+        if batteryWatts < -0.5 { return true }
+        guard let sw = systemWatts else { return false }
+        return sw >= Double(aw) * 0.95
     }
     var serviceRecommended: Bool {
         if let c = condition, c.lowercased().contains("service") { return true }
