@@ -11,9 +11,9 @@
 <p align="center"><b>A native macOS menu bar battery command center. Power flow, health trends, ecosystem batteries, and alerts in one place.</b></p>
 
 <p align="center">
-  <img alt="Zest dropdown: power flow, health and device batteries" src="docs/dropdown.png" width="420">
-  <img alt="Zest battery health history" src="docs/battery-health.png" width="420">
-  <br><sub>Screenshots from v3.0 (July 2026). Since v3.1.1 the dropdown fits its content and Battery Health shows temperature and capacities on macOS 27. The lower-dropdown, Command Center and Settings pictures further down are current and marked SAMPLE VIEW: app names, device names, addresses and times in them are made up. The menu bar pill is a sample as well, too small to carry the mark.</sub>
+  <img alt="Zest dropdown: charge, power flow and the apps using significant energy" src="docs/dropdown.png" width="420">
+  <img alt="Zest Power Flow: adapter, battery and the Mac's own draw" src="docs/battery-health.png" width="420">
+  <br><sub>These two are from v3.2.0 (December 2026). Every picture in this README is marked SAMPLE VIEW: app names, device names, addresses and times in them are made up.</sub>
 </p>
 
 <p align="center">
