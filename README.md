@@ -68,6 +68,7 @@ v3.2.0 is the current release. It fixes the Power Flow "System" figure, which sh
   <img alt="Zest alert history in the Command Center" src="docs/command-center-alerts.png" width="420">
   <img alt="Zest alert rules in Settings" src="docs/settings-alerts.png" width="300">
 </p>
+<p align="center"><img alt="Zest notification pill: Charger connected" src="docs/alert-pill.png" width="364"></p>
 
 ### Battery health
 
