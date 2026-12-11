@@ -28,6 +28,8 @@
 
 v3.2.0 is the current release. It fixes the Power Flow "System" figure, which showed the adapter's rating instead of the Mac's draw, and stops the energy list from counting other apps' shell tools as Zest. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
+No new features scheduled; small fixes only.
+
 ## What it does
 
 - Replaces the built-in battery menu with a faster, richer one.
@@ -105,7 +107,7 @@ v3.2.0 is the current release. It fixes the Power Flow "System" figure, which sh
 ### Data and local AI
 
 - **Exports:** battery health CSV, energy CSV, full JSON, and a weekly Markdown report named by ISO week.
-- **Local battery digest** from LM Studio on `localhost:1234`, which Zest asks for the model `qwen3-14b-mlx`. Fully on-device. When LM Studio is not reachable, Zest shows a plain local summary instead.
+- **Local battery digest** from a local LM Studio model on `localhost:1234`. Fully on-device. When LM Studio is not reachable, Zest shows a plain local summary instead.
 - **Late-night high-drain nudge.**
 
 ### Event log for local tools
@@ -128,7 +130,7 @@ v3.2.0 is the current release. It fixes the Power Flow "System" figure, which sh
 - Battery data: IOKit power sources and the IORegistry (both key layouts, including the one macOS 27 uses). system_profiler, run hourly, supplies Maximum Capacity and condition, the same figures System Settings shows. On macOS 27 the battery temperature comes from the SMC sensors (read-only, as your user, no helper).
 - Energy data: powermetrics (with the helper) or a ps-based estimate
 - Privileged helper (`zest-smc`; the name is historical, it has no SMC access since v3.1): Swift, installed to a root-owned path. It answers a probe and runs `pmset -a lowpowermode 0|1`, nothing else. Per-app energy runs `powermetrics` through `sudo` under the same sudoers entry, not through the helper.
-- Optional inference: LM Studio on localhost (model `qwen3-14b-mlx`)
+- Optional inference: a local LM Studio model on localhost
 - Tests: XCTest (`swift test`), run by CI with a release build on every push
 
 ## Install

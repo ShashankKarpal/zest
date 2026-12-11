@@ -8,14 +8,14 @@
 4. Keep .gitignore covering .env, .env.*, and secrets.* (with !*.example exemptions). Never weaken it.
 5. The gitleaks CI workflow (.github/workflows/gitleaks.yml) stays. Never remove or bypass it.
 
-## 2026-09-02: fleet audit pass (kk1), helper hardening and release hygiene
+## 2026-09-02: fleet audit pass (account 1), helper hardening and release hygiene
 - Sudoers: the powermetrics grant is now pinned to the exact argv the app runs; install-helper.sh refuses to install under a non-root-owned /usr/local. The owner re-ran `sudo bash zest-smc/install-helper.sh` on 2026-09-02 20:44 (`/etc/sudoers.d/zest-smc` root:wheel 0440, content verified pinned on 2026-09-03), so the live grant matches the shipped installer.
 - Uninstall scripts added for the helper and the LaunchAgent; README gained an Uninstall section and no longer claims a first-launch password prompt that the app never had.
 - Atomic config writes, undecodable config preserved as .bad, exportJSON null handling, notification dismisser narrowed to exact macOS phrases, BLE cache path corrected with an owner check, mktemp for the installer and notarize logs, build.sh default identity actually removed.
 - QUIRK (found today): after rebuilding Zest.app in place, `launchctl kickstart -k gui/501/com.zest.app` fails with `last exit reason = OS_REASON_CODESIGNING` and the kernel logs an AMFI Launch Constraint Violation, even though the new build verifies and launches fine by hand. launchd pins the program's code identity at bootstrap. Fix: `launchctl bootout gui/501/com.zest.app` then `launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.zest.app.plist`. Build with `ZEST_SIGN_IDENTITY='Developer ID Application: ...'` so the running copy keeps the hardened-runtime signature the deployed app had.
 - Deferred to the fleet roadmap: gating the personal Claude/TokenEater panels out of the public build, system_profiler and Bluetooth scan dedupe, Low Power state cache, Homebrew cask (retag v3.0), ecosystem push, menu bar deck row, helios feed, 30-second tour GIF.
 
-## 2026-09-05: panel gating (kk2)
+## 2026-09-05: panel gating (account 2)
 - Personal panels are behind `panelsRoot` in config.json (nil by default). `~/Projects/zest` has not existed since the 2026-07-30 consolidation, so the four panels had been dead on this Mac too, with bash spawned against a missing script every 5 to 30 s. The owner's config now points at `~/Projects-with-Claude/zest/panels`; a fresh install shows six sections and spawns nothing.
 - Build and relaunch rule (amended 2026-09-05, item 4): `ZEST_SIGN_IDENTITY='Developer ID Application: ...' bash build.sh release install`, then `bash scripts/install-launchagent.sh` (rewrites the plist to `~/Applications/Zest.app`, bootout then bootstrap). The LaunchAgent runs `~/Applications/Zest.app` since 2026-09-05 10:28; the in-tree `Zest.app` is a build product only and a rebuild no longer touches the running agent (verified: same pid across a rebuild). Never `kickstart -k` after a rebuild.
 - Ranked next-5 with red team: `_inbox/app-fleet-roadmap/next5/zest-2026-09-05.md`.
@@ -25,21 +25,21 @@
 - Event log (2026-09-05): `EventLog` writes `zest-events.jsonl` to `config.eventLogDir` (owner: `~/Library/Application Support/Zest/events`, outside every repo). Schema is in README > Configuration; keep it additive (new keys, never renamed keys) because the health system consumes it. New event types go through `EventLog.append` so the per-type rate limit applies.
 - Test quirk: a second Zest launched under a temporary HOME still exits at the single-instance lock, because `FileManager.urls(for: .applicationSupportDirectory)` ignores $HOME. Live tests run against the real LaunchAgent with the owner config moved aside (see the 2026-09-05 session log).
 
-## 2026-10-29: menu bar flicker round, v3.1.1 (kk1)
+## 2026-10-29: menu bar flicker round, v3.1.1 (account 1)
 - Full record: `docs/2026-10-29-render-loop-and-battery-keys.md`. In short: the dropdown's hosting controller lived forever and PowerFlowView ran `withAnimation(.repeatForever)` from `onAppear`, so a closed popover rendered every display frame (about 30 percent CPU) and an open one collapsed and regrew every 1.2 s; the icon was redrawn on every `objectWillChange`.
 - Rules: popover content is built on open and released on close (`StatusItemController.togglePopover`, the `didCloseNotification` observer). No `repeatForever` started in `onAppear`; repeating motion uses `TimelineView` with `paused:` tied to visibility (the Command Center passes `commandCenterVisible`). The icon goes through `MenuBarIconUpdater`; the renderer reads only `MenuBarIcon.Glyph`, so any new drawn value must be added to the glyph.
 - Measure CPU after closing a popover or window, not only while it is open. A live check drives the app through Accessibility and records only Zest's own window (`screencapture -l <window id>`), never the full screen.
 - macOS 27 moved the AppleSmartBattery keys (`BatteryData.DesignCapacity`, `BatteryData.FullChargeCapacity`) and dropped `Temperature`; `BatteryService.apply(registry:to:)` reads both layouts, and the temperature comes from the SMC sensors `TB0T`, `TB1T`, `TB2T` through the read-only `SMCReader` (no helper). Maximum Capacity stays with `system_profiler` (owner decision 2026-10-29).
 - Released: v3.1.1 (tag on 122b064, notarized, cask in the personal tap).
 
-## 2026-10-29 (afternoon): v3.1.2, rank 3 remainder and the dropdown close (kk1)
+## 2026-10-29 (afternoon): v3.1.2, rank 3 remainder and the dropdown close (account 1)
 - Rank 3 of `_audits/app-feature-map-2026-10/apps/zest.md` finished: pill close bound to its own panel (`OverlayManager.makePill`), the projection is a least-squares fit needing a day of spread (`BatteryHistory.capacityTrend`), the single-instance decision lives in `SingleInstance.acquire` (a held lock decides; any other open or flock failure falls back to a running-app check), alert history folds back-to-back repeats into one row that keeps its id (`AlertHistory.merged`).
 - Dropdown dismissal (`PopoverDismissal`): a `.transient` popover closes on an outside click only while its app is active, and a menu bar app is not active when its popover opens. Zest activates as the dropdown opens, a global mouse-down monitor closes it on clicks outside the dropdown window (clicks inside are ignored, judged at the event's own position), a local monitor closes it on Escape aimed at the dropdown only, and both monitors exist only while it is open. Focus goes back on close only if opening the dropdown activated Zest.
 - Logging: on macOS 27 the unified log stores NSLog text as `<private>`. Diagnostic lines use `Logger(subsystem: "com.shanky.zest", ...)` with `privacy: .public` at debug level; read them live with `log stream --level debug --predicate 'subsystem == "com.shanky.zest"'`.
 - Quit cannot stop Zest while the LaunchAgent has `KeepAlive` true: launchd starts it again within about two seconds (owner check 2026-10-29). Owner decision 2026-10-29 (final): Quit must relaunch Zest. `KeepAlive` stays true; `SuccessfulExit` false is rejected. Do not raise it again.
 - CPU method without Accessibility: window bounds from `CGWindowListCopyWindowInfo` (no Screen Recording needed for bounds) tell open from closed; CPU is `ps -o time=` deltas over fixed windows. Numbers: zest handoff and the session log.
 
-## 2026-12-08: review fix round, v3.2.0 (kk2)
+## 2026-12-08: review fix round, v3.2.0 (account 2)
 - All 24 findings of the 2026-12-08 read-only review fixed in one release (record: CHANGELOG v3.2.0; tests in `Tests/ZestTests/FixRound202612Tests.swift`).
 - Power Flow System on the adapter is `PowerTelemetryData.SystemPowerIn` minus charge watts, never `AdapterDetails.Watts` (a rating). The key refreshes about once a minute; missing means "--". The sign while charging is still TO VERIFY.
 - Energy attribution is by process, not by name: Zest's row is getrusage self plus reaped children; pids Zest spawned (`Shell.recentPIDs`) and powermetrics and zest-smc are left out of the sampled list. Never fold a process into Zest by name again.
