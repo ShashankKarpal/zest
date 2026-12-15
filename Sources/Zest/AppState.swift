@@ -37,13 +37,14 @@ final class AppState: ObservableObject {
         chargeLimiter = ChargeLimiter(config: cfg)
         digest = DigestService(battery: battery, history: batteryHistory, energy: energy)
         export = ExportService(history: batteryHistory, energy: energy, battery: battery)
-        eventLog = EventLog(directory: cfg.eventLogDir)
+        eventLog = EventLog(directory: cfg.eventLogDir, thresholds: cfg.eventLog)
 
         // Personal panels. Inert until the user names a scripts folder in Settings.
         let root = cfg.panelsRoot
         account1 = WidgetPanelRunner(scriptName: "acct1.sh", interval: 30, root: root)
         account2 = WidgetPanelRunner(scriptName: "acct2.sh", interval: 30, root: root)
-        vitals = WidgetPanelRunner(scriptName: "vitals.sh", interval: 5, root: root)
+        // 30 s like the others: one run takes longer than the old 5 s, so it ran back to back.
+        vitals = WidgetPanelRunner(scriptName: "vitals.sh", interval: 30, root: root)
         claudeCode = WidgetPanelRunner(scriptName: "cc.sh", interval: 30, root: root)
 
         chargeLimiter.bind(battery: battery)
@@ -55,6 +56,12 @@ final class AppState: ObservableObject {
                 self?.batteryHistory.record(snap)
                 self?.eventLog.observe(snap)
             }
+            .store(in: &bag)
+
+        // Every 8 s poll, changed or not (see EventLog.observe).
+        battery.polled
+            .receive(on: RunLoop.main)
+            .sink { [weak self] snap in self?.eventLog.observe(snap, isPoll: true) }
             .store(in: &bag)
 
         devices.$devices

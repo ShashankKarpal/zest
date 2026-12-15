@@ -114,7 +114,7 @@ struct Account2Panel: View {
 
                     Divider1()
                     SectionHead(label: "CLI RAW · CCUSAGE2", right: Fmt.tokens(cc.d("weekTok")), rightColor: Theme.green)
-                    Text("includes cache read · M1 + M4 · acct 2").font(.system(size: 9)).foregroundColor(Theme.ghost)
+                    Text("includes cache read · both Macs · acct 2").font(.system(size: 9)).foregroundColor(Theme.ghost)
                     HStack(alignment: .firstTextBaseline) {
                         Text("TODAY").font(.system(size: 9)).tracking(1.5).foregroundColor(Theme.faint)
                         Text(Fmt.tokens(cc.d("todayTok"))).font(.system(size: 20, weight: .semibold)).foregroundColor(Theme.text)

@@ -6,18 +6,14 @@ import SwiftUI
 // adapter toward the Mac, the way the power goes; on battery the battery feeds the Mac, so
 // that link still runs left to right. Reduce Motion stops the dots.
 //
-// The dots take their place from the clock (TimelineView), not from an animation. The old
-// `withAnimation(.repeatForever) { phase = 1 }` in onAppear never moved them (phase 0 and
-// phase 1 put every dot in the same place), but its endless transaction caught the
-// dropdown's first layout: the whole card collapsed and regrew every 1.2 s while open
-// (2026-10-29). Nothing here animates layout now.
+// Core Animation moves the dots (FlowDots). Never drive them from SwiftUI: an endless
+// `withAnimation` in onAppear made the dropdown collapse and regrow every 1.2 s
+// (2026-10-29), and a TimelineView redrew them from the app at 12 percent CPU (2026-12-15).
 struct PowerFlowView: View {
     let snap: BatterySnapshot
-    // False pauses the dots. The Command Center window is kept between opens, and a running
-    // TimelineView in it kept Zest at about 12 percent CPU after close (2026-10-29).
+    // False stops the dots. The Command Center window is kept between opens.
     var animated = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let dotCycle: TimeInterval = 1.2   // seconds for a dot to cross one link
 
     var body: some View {
         let adapterW = Double(snap.adapterWatts ?? 0)
@@ -56,24 +52,9 @@ struct PowerFlowView: View {
     }
 
     private func flow(active: Bool, color: Color, reverse: Bool) -> some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            ZStack {
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 2)
-                if active {
-                    // 30 frames a second is smooth for 4 pt dots and half the work of 60.
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || reduceMotion)) { context in
-                        let phase = Self.phase(at: context.date)
-                        ZStack {
-                            ForEach(0..<3, id: \.self) { i in
-                                Circle().fill(color)
-                                    .frame(width: 4, height: 4)
-                                    .offset(x: Self.dotX(phase: phase, width: w, index: i, reverse: reverse))
-                            }
-                        }
-                    }
-                }
-            }.frame(maxHeight: .infinity, alignment: .center)
+        ZStack {
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 2)
+            if active { FlowDots(color: color, reverse: reverse, running: animated && !reduceMotion) }
         }.frame(height: 24)
     }
 
@@ -86,20 +67,6 @@ struct PowerFlowView: View {
              : w < -0.5 ? String(format: "discharging at %.1f watts", -w) : "idle")
         let system = snap.systemWatts.map { String(format: "system drawing %.1f watts", $0) } ?? "system draw unknown"
         return "Power flow. \(adapter), \(battery), \(system)."
-    }
-
-    // Where in the cycle the dots are at `date`, 0 up to (not including) 1.
-    static func phase(at date: Date) -> CGFloat {
-        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: dotCycle)
-        return CGFloat((t < 0 ? t + dotCycle : t) / dotCycle)
-    }
-
-    // Horizontal offset of dot `index` (three dots, a third of a cycle apart) from the centre
-    // of a link `width` wide.
-    static func dotX(phase: CGFloat, width w: CGFloat, index i: Int, reverse: Bool) -> CGFloat {
-        let base = (phase + CGFloat(i) / 3).truncatingRemainder(dividingBy: 1)
-        let p = reverse ? (1 - base) : base
-        return -w/2 + p * w
     }
 
     private func metric(_ label: String, _ value: String) -> some View {

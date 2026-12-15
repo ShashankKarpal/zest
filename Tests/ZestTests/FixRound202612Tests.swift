@@ -1,7 +1,7 @@
 import XCTest
 @testable import Zest
 
-// The 2026-12 fix round (review _audits/zest-review-2026-12, items Z01 to Z23). Pure tests:
+// The 2026-12 fix round (review items Z01 to Z23). Pure tests:
 // no disk, no network, no config load.
 final class FixRound202612Tests: XCTestCase {
 
@@ -218,11 +218,11 @@ final class FixRound202612Tests: XCTestCase {
     // Energy flags wait 7 days after the ps scale change, in estimate mode only.
     func testMisbehavingWaitsForTheOldScaleToAgeOut() {
         let now = 1_000_000_000.0
-        XCTAssertFalse(EnergySampler.misbehaving(current: 80, sevenDayAverage: 8, estimate: true, scaleSince: now - 86400, now: now))
-        XCTAssertTrue(EnergySampler.misbehaving(current: 80, sevenDayAverage: 8, estimate: false, scaleSince: now - 86400, now: now))
-        XCTAssertTrue(EnergySampler.misbehaving(current: 80, sevenDayAverage: 8, estimate: true, scaleSince: now - 8 * 86400, now: now))
-        XCTAssertTrue(EnergySampler.misbehaving(current: 80, sevenDayAverage: 8, estimate: true, scaleSince: 0, now: now))
-        XCTAssertFalse(EnergySampler.misbehaving(current: 80, sevenDayAverage: 50, estimate: false, scaleSince: 0, now: now))
+        XCTAssertFalse(EnergySampler.misbehaving(current: 120, sevenDayAverage: 12, estimate: true, scaleSince: now - 86400, now: now))
+        XCTAssertTrue(EnergySampler.misbehaving(current: 120, sevenDayAverage: 12, estimate: false, scaleSince: now - 86400, now: now))
+        XCTAssertTrue(EnergySampler.misbehaving(current: 120, sevenDayAverage: 12, estimate: true, scaleSince: now - 8 * 86400, now: now))
+        XCTAssertTrue(EnergySampler.misbehaving(current: 120, sevenDayAverage: 12, estimate: true, scaleSince: 0, now: now))
+        XCTAssertFalse(EnergySampler.misbehaving(current: 120, sevenDayAverage: 75, estimate: false, scaleSince: 0, now: now))
     }
 
     // Z11

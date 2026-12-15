@@ -39,13 +39,13 @@ struct IOSHealthView: View {
     }
 }
 
-// Local battery digest from LM Studio (qwen3-14b-mlx), with a graceful local fallback.
+// Local battery digest from a local LM Studio model, with a graceful local fallback.
 struct DigestView: View {
     @ObservedObject var digest: DigestService
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                SectionHead(label: "BATTERY DIGEST", right: digest.usedLocalModel ? "qwen3-14b-mlx" : "local")
+                SectionHead(label: "BATTERY DIGEST", right: digest.usedLocalModel ? "LM Studio" : "local")
                 Spacer()
                 Button(digest.busy ? "Generating..." : "Generate") { digest.generate() }.disabled(digest.busy).font(.system(size: 11))
             }

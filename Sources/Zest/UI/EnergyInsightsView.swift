@@ -74,9 +74,9 @@ struct EnergyInsightsView: View {
             HStack(spacing: 12) {
                 LegendDot(color: Theme.green, label: "Efficient", value: "<100")
                 LegendDot(color: Theme.orange, label: "Elevated", value: "100-600")
-                LegendDot(color: Theme.red, label: "High", value: ">600")
+                LegendDot(color: Theme.red, label: "High", value: "600+")
             }
-            Text("ms/s per app; 1000 ms/s is one full CPU core. Red also triggers when an app runs well above its own recent baseline.")
+            Text(EnergyGrade.appNote)
                 .font(.system(size: 9)).foregroundColor(Theme.ghost).fixedSize(horizontal: false, vertical: true)
 
             Text(energy.usingPowermetrics

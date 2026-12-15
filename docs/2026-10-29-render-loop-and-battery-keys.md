@@ -51,6 +51,8 @@ Maximum Capacity stays with `system_profiler SPPowerDataType`, the figure System
 
 ## Rules that came out of it
 
+Update 2026-12-15 (v3.3.0): the `TimelineView` in the first rule still cost about 12 percent of a core while its page was open. The dots are a Core Animation layer animation now (`FlowDots.swift`); use that for repeating motion.
+
 - Never start `withAnimation(.repeatForever)` in `onAppear`. Drive repeating motion from `TimelineView` with `paused:` tied to whether anyone can see it.
 - A popover's SwiftUI content lives only while the popover is open. A hosting view kept after close keeps every animation and every `ObservedObject` update running.
 - Measure CPU after closing a window or popover, not only while it is open.

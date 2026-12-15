@@ -123,12 +123,33 @@ struct QuietHours: Codable, Equatable {
     }
 }
 
+// Battery temperature bands for the event log (see EventLog). Edited in config.json only.
+struct EventLogConfig: Codable, Equatable {
+    var tempWarmC: Double = 35
+    var tempHotC: Double = 40
+    static let allowed: ClosedRange<Double> = 25...60
+
+    init() {}
+    // Tolerant decode. A pair that makes no sense (outside 25 to 60 C, or hot not above
+    // warm) is dropped whole: one good value beside a bad one could still cross.
+    enum CodingKeys: String, CodingKey { case tempWarmC, tempHotC }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let warm = (try? c.decode(Double.self, forKey: .tempWarmC)) ?? tempWarmC
+        let hot = (try? c.decode(Double.self, forKey: .tempHotC)) ?? tempHotC
+        guard Self.allowed.contains(warm), Self.allowed.contains(hot), hot > warm else { return }
+        tempWarmC = warm; tempHotC = hot
+    }
+}
+
 struct ChargeLimitConfig: Codable, Equatable {
     var enabled: Bool = false                // stays off until helper grant added
     var limit: Int = 80                      // 50...100
     var sailingMode: Bool = true
     var sailWidth: Int = 5                   // drift band below limit
     var automaticDischarge: Bool = false
+    // Not read yet: no code acts on heatProtection or heatCelsius. Kept so saved configs
+    // keep their values. The event log's bands are eventLog.tempWarmC and tempHotC.
     var heatProtection: Bool = true
     var heatCelsius: Int = 35
     var magSafeLED: Bool = true
@@ -198,6 +219,7 @@ final class AppConfig: ObservableObject, Codable {
     @Published var panelsRoot: String? = nil
     // Folder that receives zest-events.jsonl for other local tools (see EventLog). nil = off.
     @Published var eventLogDir: String? = nil
+    @Published var eventLog = EventLogConfig()
 
     var panelsEnabled: Bool { !(panelsRoot ?? "").isEmpty }
     var eventLogEnabled: Bool { !(eventLogDir ?? "").isEmpty }
@@ -221,7 +243,7 @@ final class AppConfig: ObservableObject, Codable {
 
     // MARK: Codable
     enum CodingKeys: String, CodingKey {
-        case menuBar, alerts, lifecycle, deviceAlerts, hiddenDevices, chargeLimit, glowIntensity, launchAtLogin, autoDismissMacAlerts, quietHours, ecosystem, panelsRoot, eventLogDir
+        case menuBar, alerts, lifecycle, deviceAlerts, hiddenDevices, chargeLimit, glowIntensity, launchAtLogin, autoDismissMacAlerts, quietHours, ecosystem, panelsRoot, eventLogDir, eventLog
     }
     init() {}
     init(from decoder: Decoder) throws {
@@ -241,6 +263,7 @@ final class AppConfig: ObservableObject, Codable {
         panelsRoot = root.isEmpty ? nil : root
         let events = (try? c.decode(String.self, forKey: .eventLogDir)) ?? ""
         eventLogDir = events.isEmpty ? nil : events
+        eventLog = (try? c.decode(EventLogConfig.self, forKey: .eventLog)) ?? EventLogConfig()
     }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -257,6 +280,7 @@ final class AppConfig: ObservableObject, Codable {
         try c.encode(ecosystem, forKey: .ecosystem)
         try c.encodeIfPresent(panelsRoot, forKey: .panelsRoot)
         try c.encodeIfPresent(eventLogDir, forKey: .eventLogDir)
+        try c.encode(eventLog, forKey: .eventLog)
     }
 
     // MARK: Persistence

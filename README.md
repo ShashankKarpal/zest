@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%2014%2B-4D4323?style=flat-square">
-  <img alt="Status" src="https://img.shields.io/badge/status-v3.2.0-4D4323?style=flat-square">
+  <img alt="Status" src="https://img.shields.io/badge/status-v3.3.0-4D4323?style=flat-square">
   <img alt="Local only" src="https://img.shields.io/badge/local-only-4D4323?style=flat-square">
   <img alt="Stack" src="https://img.shields.io/badge/built%20with-Swift-1A1917?style=flat-square">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-1A1917?style=flat-square"></a>
@@ -26,7 +26,7 @@
 
 ## Status
 
-v3.2.0 is the current release. It fixes the Power Flow "System" figure, which showed the adapter's rating instead of the Mac's draw, and stops the energy list from counting other apps' shell tools as Zest. Every release is in [CHANGELOG.md](CHANGELOG.md).
+v3.3.0 is the current release. The event log now records how warm the battery got and for how long, and an adapter swapped while the Mac stays on power; its temperature bands can be set in the config. In the energy list, an app marked misbehaving is never green. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 No new features scheduled; small fixes only.
 
@@ -87,10 +87,11 @@ No new features scheduled; small fixes only.
 ### Energy insights
 
 - **Per-app energy** via powermetrics, with a ps-based estimate when the helper is not installed. Zest's own row is its measured cost, including the tools it runs; other apps' processes keep their own names.
+- **Light while open:** with the Command Center open, Zest itself averaged about 24 ms/s over a minute, down from about 125 on the Battery page in v3.2.0; with the window closed, 3 to 4. Measured on an M4 Pro with the widget panels off; the tools it runs add about 10 in every case.
 - **Live plus 24h, 7d, and 30d averages,** labeled by the real data span collected.
 - **Using Significant Energy list** with real app icons.
 - **Green, yellow, and red grading** per app and system-wide, with a threshold legend.
-- **Misbehaving-app callout** when something runs well above its own baseline.
+- **Misbehaving-app callout** when something runs above 100 ms/s and at more than twice its own 7-day average. A misbehaving app is never graded green, and turns red at 300 ms/s instead of 600.
 
 <p align="center"><img alt="Zest energy use by app in the Command Center" src="docs/command-center-energy.png" width="560"></p>
 
@@ -112,7 +113,7 @@ No new features scheduled; small fixes only.
 
 ### Event log for local tools
 
-- **Optional JSON Lines feed** (Settings > General > Event log): plugged in, unplugged, fully charged, charge cycle, battery temperature bands, Low Power Mode, thermal pressure, start and stop. One object per line, UTC timestamps, written to a folder you choose. Off by default; nothing leaves the Mac.
+- **Optional JSON Lines feed** (Settings > General > Event log): plugged in, unplugged, adapter changed while on power, fully charged, charge cycle, battery temperature bands with their peak and duration, a temperature reading every 10 minutes while warm or hot, Low Power Mode, thermal pressure, start and stop. One object per line, UTC timestamps, written to a folder you choose. Off by default; nothing leaves the Mac.
 
 ### Bring your own widgets
 
@@ -189,7 +190,13 @@ While the LaunchAgent is loaded, quitting Zest from its menu does not stop it: l
 
 Settings live in `~/Library/Application Support/Zest/config.json`, created on first launch and never committed. Energy history (`energy/`, hourly for seven days then daily, UTC keys), health history, alert history and exports live in the same folder. History keys are UTC, so a timezone change never shifts a bucket.
 
-**Event log** (`eventLogDir`, Settings > General): when set, Zest appends `zest-events.jsonl` in that folder, one line per event such as `{"ts":"2026-09-05T04:47:51Z","source":"zest","host":"...","event":"plugged_in","percent":40,"adapterWatts":96}`. Events: `plugged_in`, `unplugged`, `fully_charged`, `charge_cycle` (cycles, maxCapacityPercent), `battery_temp` (level normal / warm / hot, tempC), `low_power_mode` (on), `thermal_state` (nominal / fair / serious / critical), `zest_start`, `zest_stop` (version). At most one line per event type per minute, except `zest_start` and `zest_stop`; the file rotates at 1 MB keeping one previous generation.
+**Event log** (`eventLogDir`, Settings > General): when set, Zest appends `zest-events.jsonl` in that folder, one line per event such as `{"ts":"2026-09-05T04:47:51Z","source":"zest","host":"...","event":"plugged_in","percent":40,"adapterWatts":96}`. Events: `plugged_in`, `unplugged`, `fully_charged`, `charge_cycle` (cycles, maxCapacityPercent), `battery_temp`, `battery_temp_sample`, `power_source_changed`, `low_power_mode` (on), `thermal_state` (nominal / fair / serious / critical), `zest_start`, `zest_stop` (version). At most one line per event type per minute, except `battery_temp`, `zest_start` and `zest_stop`; the file rotates at 1 MB keeping one previous generation. Later versions add keys and event types and never rename a key.
+
+- `battery_temp`, when the battery moves to another band: `level` (normal / warm / hot) and `tempC` are the new band and the reading that crossed into it. `peakC`, `peakAt` (UTC) and `minutesInBand` describe the band that just ended: its highest reading, when that was, and how long it lasted in clock minutes (time asleep counts; the first band starts when Zest starts). They are left out when Zest starts on an already warm battery, because no band ended.
+- `battery_temp_sample`, at most every 10 minutes while warm or hot: `level`, `tempC`.
+- `power_source_changed`, when the adapter's watts or name change while the Mac stays on power and the new values hold for two battery checks, 8 seconds apart (a second change within a minute is written once the minute is over, if it still holds): `fromWatts`, `toWatts`, `fromName`, `toName`, `percent`. A value macOS does not report is left out, and never counts as a change.
+
+The bands are warm from 35 C and hot from 40 C; a band ends 2 C below its threshold. To change them, set `"eventLog": {"tempWarmC": 35, "tempHotC": 40}` in `config.json`. Both must be 25 to 60 with hot above warm, or Zest uses the defaults. Zest reads the file at launch and writes it again when it quits, so edit it while Zest is stopped.
 
 **Widget panels are off by default.** The four extra Command Center sections (two account panels, System Vitals, Claude Code) only appear after you point Zest at a folder of panel scripts in Settings > General > Widget panels. Until then Zest never runs a script, and the menu bar readout picker that depends on them is hidden. Even when configured, a panel script runs only while the Command Center is open (or, for the account panels, while the menu bar readout uses it), so panels cost nothing in the background. To build that folder: copy `panels/panels.example.json` to `panels/panels.local.json` (gitignored, machine-specific), edit the widget paths to match your own Übersicht setup, run `panels/extract-panels.py`, then choose the `panels/` folder in Settings. The scripts run under your account exactly as extracted; Zest never rewrites them.
 

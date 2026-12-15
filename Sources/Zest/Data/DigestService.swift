@@ -1,8 +1,8 @@
 import Foundation
 import Combine
 
-// Produces a short, plain-language battery digest using the local LM Studio model
-// (qwen3-14b-mlx at localhost:1234). Everything stays on the machine; if LM Studio is not
+// Produces a short, plain-language battery digest using a local LM Studio model
+// (localhost:1234). Everything stays on the machine; if LM Studio is not
 // running, it falls back to a locally-composed summary so the feature still works.
 //
 // It also surfaces a local "late-night high-drain" signal from Zest's own energy history.
@@ -17,6 +17,7 @@ final class DigestService: ObservableObject {
     private let energy: EnergySampler
 
     private let endpoint = URL(string: "http://localhost:1234/v1/chat/completions")!
+    // The model id LM Studio is asked for. Never shown in the app.
     private let model = "qwen3-14b-mlx"
 
     init(battery: BatteryService, history: BatteryHistory, energy: EnergySampler) {

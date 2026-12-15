@@ -11,6 +11,9 @@ import IOKit.ps
 // main thread (audit Z-B2). Event-driven so idle CPU stays negligible.
 final class BatteryService: ObservableObject {
     @Published private(set) var snapshot = BatterySnapshot()
+    // The snapshot after every poll, also when it did not change (`snapshot` is published
+    // only on a change). For the event log, which counts polls.
+    let polled = PassthroughSubject<BatterySnapshot, Never>()
 
     private var runLoopSource: CFRunLoopSource?
     private var pollTimer: Timer?
@@ -25,7 +28,9 @@ final class BatteryService: ObservableObject {
         startNotifications()
         // Light backstop poll so detail values (temp, watts) stay live even between events.
         pollTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
-            self?.refresh()
+            guard let self else { return }
+            self.refresh()
+            self.polled.send(self.snapshot)
         }
         // Thermal pressure is pushed by the system; fold it into the next snapshot at once.
         thermalObserver = NotificationCenter.default.addObserver(

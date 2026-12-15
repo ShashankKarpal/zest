@@ -89,7 +89,7 @@ struct SettingsView: View {
     private var eventLogSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHead(label: "EVENT LOG FOR LOCAL TOOLS")
-            Text("Append battery events (plugged in, unplugged, fully charged, charge cycle, temperature bands, Low Power Mode, thermal pressure, start and stop) as one JSON line each to zest-events.jsonl in a folder you choose. UTC timestamps, no network. Leave empty and nothing is written.")
+            Text("Append battery events (plugged in, unplugged, adapter changed with its name and watts, fully charged, charge cycle, temperature bands and readings, Low Power Mode, thermal pressure, start and stop) as one JSON line each to zest-events.jsonl in a folder you choose. UTC timestamps, no network. Leave empty and nothing is written.")
                 .font(.system(size: 10)).foregroundColor(Theme.ghost).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Text(config.eventLogDir ?? "Not set").font(.system(size: 11, design: .monospaced)).foregroundColor(config.eventLogEnabled ? Theme.text : Theme.dim)

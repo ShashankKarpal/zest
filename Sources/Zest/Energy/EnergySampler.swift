@@ -337,7 +337,8 @@ final class EnergySampler: ObservableObject {
         Self.misbehaving(current: current, sevenDayAverage: sevenDayAverage(app), estimate: estimate,
                          scaleSince: msScaleSince, now: Date().timeIntervalSince1970)
     }
-    // An app is flagged when it runs at more than twice its 7-day average (and over 50). The
+    // An app is flagged when it runs at more than twice its 7-day average and above the
+    // yellow line, so a flagged app is never graded green (the floor was 50 up to v3.2.0). The
     // ps estimate was 10 times smaller up to v3.1.2, so for 7 days after the upgrade the
     // stored averages are on the old scale and every busy app would be flagged; in estimate
     // mode the flag waits until those hours have left the window. powermetrics values never
@@ -345,7 +346,7 @@ final class EnergySampler: ObservableObject {
     static func misbehaving(current: Double, sevenDayAverage avg: Double, estimate: Bool,
                             scaleSince: Double, now: Double) -> Bool {
         if estimate, scaleSince > 0, now - scaleSince < 7 * 86400 { return false }
-        return current > max(50, avg * 2)
+        return current > max(EnergyGrade.appYellow, avg * 2)
     }
     private func sevenDayAverage(_ app: String) -> Double {
         let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: Date())!
