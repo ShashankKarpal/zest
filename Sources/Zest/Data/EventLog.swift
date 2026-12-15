@@ -3,13 +3,14 @@ import AppKit
 
 // Local event feed for other tools on this Mac (the owner's health system reads it).
 // Appends one JSON object per line to <eventLogDir>/zest-events.jsonl: charger plugged in
-// or unplugged, the adapter changing while on power, fully charged, a charge cycle
-// completing, battery temperature crossing the warm and hot bands (35 and 40 C unless
-// config `eventLog` says otherwise, 2 C of hysteresis) and a reading every 10 minutes while
-// it is warm or hot, Low Power Mode on or off, the system thermal pressure state changing,
-// and Zest starting or stopping. Timestamps are ISO-8601 UTC. No network, no daemon: a
-// file, written only when the user names a folder in Settings (config `eventLogDir`). Off
-// by default. Other tools read this file: add keys and event types, never rename a key.
+// or unplugged, the adapter's settled reading after a plug-in, the adapter changing while
+// on power, fully charged, a charge cycle completing, battery temperature crossing the warm
+// and hot bands (35 and 40 C unless config `eventLog` says otherwise, 2 C of hysteresis)
+// and a reading every 10 minutes while it is warm or hot, Low Power Mode on or off, the
+// system thermal pressure state changing, and Zest starting or stopping. Timestamps are
+// ISO-8601 UTC. No network, no daemon: a file, written only when the user names a folder in
+// Settings (config `eventLogDir`). Off by default. Other tools read this file: add keys and
+// event types, never rename a key.
 final class EventLog {
     struct Event: Equatable {
         var event: String
@@ -30,6 +31,7 @@ final class EventLog {
     private var limiter = RateLimiter()       // queue only
     private var previous: BatterySnapshot?
     private var temperature: TemperatureTracker
+    private var settling = SettleTracker()
     private var adapter = AdapterTracker()
     private var observers: [NSObjectProtocol] = []
     private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -69,8 +71,13 @@ final class EventLog {
         guard let old else { return [] }
         var out: [Event] = []
         if old.isACPower != new.isACPower {
-            out.append(Event(event: new.isACPower ? "plugged_in" : "unplugged",
-                             fields: ["percent": new.percent, "adapterWatts": new.adapterWatts as Any]))
+            var fields: [String: Any] = ["percent": new.percent, "adapterWatts": new.adapterWatts as Any]
+            if new.isACPower {
+                let a = Adapter(new)
+                if let n = a.name { fields["adapterName"] = n }
+                if let v = a.voltageV { fields["adapterVoltageV"] = v }
+            }
+            out.append(Event(event: new.isACPower ? "plugged_in" : "unplugged", fields: fields))
         }
         if !old.fullyCharged && new.fullyCharged {
             out.append(Event(event: "fully_charged", fields: ["percent": new.percent]))
@@ -132,35 +139,116 @@ final class EventLog {
         }
     }
 
-    // The adapter changing while the Mac stays on power (a dock swapped for a charger). Every
-    // value must be there on two battery polls in a row: the first one after plugging in,
-    // which is only the starting point (an adapter can report a low rating until it has
-    // negotiated), and each later change, so a one-poll flicker writes nothing. Leaving power
-    // ends the comparison: a replug is plugged_in, not a change. Watts or a name that macOS
-    // leaves out prove nothing, so only values known on both sides are compared.
-    struct AdapterTracker {
-        struct Adapter: Equatable {
-            var watts: Int?
-            var name: String?
-            func differs(from o: Adapter) -> Bool {
-                if let a = watts, let b = o.watts, a != b { return true }
-                if let a = name, let b = o.name, a != b { return true }
-                return false
-            }
-            func filled(from o: Adapter) -> Adapter { Adapter(watts: watts ?? o.watts, name: name ?? o.name) }
+    // What macOS says about the adapter. Volts are kept as logged, to one decimal.
+    struct Adapter: Equatable {
+        static let voltTolerance = 0.5      // real steps are volts apart (5, 9, 15, 20, 28)
+        var watts: Int?
+        var voltageV: Double?
+        var name: String?
+        var hasRating: Bool { watts != nil || voltageV != nil }
+
+        // Watts, volts or a name that macOS leaves out prove nothing, so only values known on
+        // both sides are compared.
+        func differs(from o: Adapter) -> Bool {
+            if let a = name, let b = o.name, a != b { return true }
+            return ratingDiffers(from: o)
         }
+        func ratingDiffers(from o: Adapter) -> Bool {
+            if let a = watts, let b = o.watts, a != b { return true }
+            if let a = voltageV, let b = o.voltageV, abs(a - b) >= Self.voltTolerance { return true }
+            return false
+        }
+        // The same adapter at the same rating: nothing differs, and watts or volts were read twice.
+        func agrees(with o: Adapter) -> Bool {
+            !differs(from: o) && ((watts != nil && o.watts != nil) || (voltageV != nil && o.voltageV != nil))
+        }
+        func filled(from o: Adapter) -> Adapter {
+            Adapter(watts: watts ?? o.watts, voltageV: voltageV ?? o.voltageV, name: name ?? o.name)
+        }
+    }
+
+    // The reading once the adapter has settled, written once per plug-in. plugged_in carries
+    // the reading of the instant power returned, which can come before the adapter and the Mac
+    // have agreed on a voltage. The first poll `settleAfter` seconds or more after the plug-in
+    // is the candidate, and it settles when the next poll agrees. With nothing settled by
+    // `giveUpAfter`, the latest reading is written with settled false. A poll that reads
+    // neither watts nor volts is skipped, and a line is never written without one of them,
+    // because it is the starting point for later changes. A gap between polls means the Mac slept (or the clock was set back), so the wait starts again after it, but
+    // only once: a Mac that keeps waking for a few seconds gets its line at the second gap.
+    // The polls drive all of this, there is no timer. Already on power when Zest starts is
+    // not a plug-in.
+    struct SettleTracker {
+        static let settleAfter: TimeInterval = 10
+        static let giveUpAfter: TimeInterval = 30
+        static let sleepGap: TimeInterval = 20       // polls come every 8 s
+        private var onPower: Bool?
+        private var lastPollAt: Date?
+        private var plug: (at: Date, adapter: Adapter)?
+        private var waitingSince: Date = .distantPast
+        private var gaps = 0
+        private var candidate: Adapter?
+        var isPending: Bool { plug != nil }
+
+        mutating func observe(_ snap: BatterySnapshot, isPoll: Bool, at now: Date) -> (adapter: Adapter, event: Event)? {
+            let pluggedIn = onPower == false && snap.isACPower
+            let sinceLast = lastPollAt.map { now.timeIntervalSince($0) } ?? 0
+            let gap = isPoll && (sinceLast < 0 || sinceLast > Self.sleepGap)
+            onPower = snap.isACPower
+            if isPoll || pluggedIn { lastPollAt = now }
+            guard snap.isACPower else { plug = nil; return nil }
+            let seen = Adapter(snap)
+            if gap { gaps += 1 }
+            if pluggedIn { plug = (now, seen); gaps = 0 }
+            if pluggedIn || gap { waitingSince = now; candidate = nil }
+            guard isPoll, let plug else { return nil }
+            let waited = now.timeIntervalSince(waitingSince)
+            let lastChance = waited >= Self.giveUpAfter || gaps > 1
+            guard waited >= Self.settleAfter || lastChance else { return nil }
+
+            var reading = seen, agreed = false
+            if let c = candidate {
+                agreed = seen.agrees(with: c)
+                if !seen.hasRating { reading = c } else if !seen.differs(from: c) { reading = seen.filled(from: c) }
+            }
+            let settled = agreed && waited <= Self.giveUpAfter
+            guard reading.hasRating, settled || lastChance else {
+                candidate = reading.hasRating ? reading : nil
+                return nil
+            }
+            self.plug = nil
+            var fields: [String: Any] = ["secondsAfterPlug": max(0, Int(now.timeIntervalSince(plug.at).rounded())), "settled": settled,
+                                         "changedSincePlug": reading.ratingDiffers(from: plug.adapter)]
+            if let w = reading.watts { fields["watts"] = w }
+            if let v = reading.voltageV { fields["voltageV"] = v }
+            if let n = reading.name { fields["name"] = n }
+            // On this line too, because a replug inside a minute has no plugged_in line.
+            if let w = plug.adapter.watts { fields["plugWatts"] = w }
+            if let v = plug.adapter.voltageV { fields["plugVoltageV"] = v }
+            return (reading, Event(event: "adapter_settled", fields: fields))
+        }
+    }
+
+    // The adapter changing while the Mac stays on power: a dock swapped for a charger, or the
+    // same adapter moving to another voltage. After a plug-in the starting point is the
+    // adapter_settled reading (`start`). When Zest starts on power it is the first value held
+    // for two battery polls in a row. Each later change must hold for two polls as well, so a
+    // one-poll flicker writes nothing. Leaving power ends the comparison: a replug is
+    // plugged_in, not a change.
+    struct AdapterTracker {
         static let pollsToConfirm = 2
         private var confirmed: Adapter?
         private var candidate: (adapter: Adapter, polls: Int)?
         private var lastChangeAt: Date = .distantPast
 
+        mutating func start(from adapter: Adapter) { confirmed = adapter; candidate = nil }
+
         mutating func observe(_ snap: BatterySnapshot, isPoll: Bool, at now: Date) -> Event? {
             guard snap.isACPower else { confirmed = nil; candidate = nil; return nil }
             guard isPoll else { return nil }
-            let seen = Adapter(watts: snap.adapterWatts, name: snap.adapterName)
+            let seen = Adapter(snap)
             guard seen != Adapter() else { candidate = nil; return nil }
             if let old = confirmed, !seen.differs(from: old) {
-                confirmed = seen.filled(from: old); candidate = nil
+                confirmed = old.filled(from: seen); candidate = nil     // keeps what was logged
                 return nil
             }
             var next = seen, polls = 1
@@ -175,18 +263,21 @@ final class EventLog {
             var fields: [String: Any] = ["percent": snap.percent]
             if let w = old.watts { fields["fromWatts"] = w }
             if let w = next.watts { fields["toWatts"] = w }
+            if let v = old.voltageV { fields["fromVoltageV"] = v }
+            if let v = next.voltageV { fields["toVoltageV"] = v }
             if let n = old.name { fields["fromName"] = n }
             if let n = next.name { fields["toName"] = n }
             return Event(event: "power_source_changed", fields: fields)
         }
     }
 
-    // One line per event type per minute. Exempt: start and stop, and battery_temp, whose
+    // One line per event type per minute. Exempt: start and stop, battery_temp, whose
     // hysteresis already debounces it (a warm to hot jump inside a minute lost its "hot" line
-    // up to v3.2.0).
+    // up to v3.2.0), and adapter_settled, which is once per plug-in by design and would lose
+    // the line of a replug inside a minute.
     struct RateLimiter {
         static let minInterval: TimeInterval = 60
-        static let exempt: Set<String> = ["zest_start", "zest_stop", "battery_temp"]
+        static let exempt: Set<String> = ["zest_start", "zest_stop", "battery_temp", "adapter_settled"]
         private var lastWritten: [String: Date] = [:]
 
         mutating func allows(_ event: String, at now: Date) -> Bool {
@@ -203,11 +294,21 @@ final class EventLog {
     // nothing changed: holding a value for two polls, or a steady temperature for ten
     // minutes, changes nothing.
     func observe(_ snap: BatterySnapshot, isPoll: Bool = false, at now: Date = Date()) {
-        let evts = Self.events(from: previous, to: snap)
+        batteryEvents(snap, isPoll: isPoll, at: now).forEach { append($0, at: now) }
+    }
+
+    // Everything one reading gives, in the order it is written. No disk, so it can be tested.
+    func batteryEvents(_ snap: BatterySnapshot, isPoll: Bool, at now: Date) -> [Event] {
+        var out = Self.events(from: previous, to: snap)
         previous = snap
-        evts.forEach { append($0, at: now) }
-        if let e = adapter.observe(snap, isPoll: isPoll, at: now) { append(e, at: now) }
-        if let t = snap.temperatureC { temperature.observe(t, at: now).forEach { append($0, at: now) } }
+        if let s = settling.observe(snap, isPoll: isPoll, at: now) {
+            adapter.start(from: s.adapter)
+            out.append(s.event)
+        } else if !settling.isPending, let e = adapter.observe(snap, isPoll: isPoll, at: now) {
+            out.append(e)
+        }
+        if let t = snap.temperatureC { out += temperature.observe(t, at: now) }
+        return out
     }
 
     func lifecycle(_ what: String) { append(Event(event: what, fields: ["version": Self.version])) }
@@ -256,5 +357,12 @@ final class EventLog {
         case .critical: return "critical"
         @unknown default: return "unknown"
         }
+    }
+}
+
+extension EventLog.Adapter {
+    init(_ snap: BatterySnapshot) {
+        self.init(watts: snap.adapterWatts, voltageV: snap.adapterVoltage.map { ($0 * 10).rounded() / 10 },
+                  name: snap.adapterName)
     }
 }

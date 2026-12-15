@@ -2,6 +2,11 @@
 
 All notable changes to Zest. Versions before v3.0 were not tracked in this file.
 
+## v3.3.1 (2026-12-15)
+
+- Event log: `plugged_in` carries the adapter's reading at the instant power returns, and that reading can be too low (a 140 W adapter was logged as 94 W). It was never corrected: the first value held for two battery checks became the starting point for `power_source_changed` without a line of its own. A new `adapter_settled` line, once per plug-in, gives the watts, volts and name once two checks in a row agree, 10 seconds or more after the plug-in, with `secondsAfterPlug`, the plug-in reading again (`plugWatts`, `plugVoltageV`) and `changedSincePlug`. If nothing agrees within 30 seconds, the latest reading is written with `settled` false; if the Mac sleeps in between, the wait starts again when it wakes. The existing 8 s battery check drives it; there is no new timer.
+- Event log: the adapter's voltage is recorded. `plugged_in` gains `adapterVoltageV` and `adapterName`, and `power_source_changed` gains `fromVoltageV` and `toVoltageV` and is also written when only the voltage changes (20 V to 28 V at the same watts). After a plug-in it counts from the `adapter_settled` reading, so the two never disagree. `adapterWatts` still means the reading at the instant of the plug-in, and no key was renamed.
+
 ## v3.3.0 (2026-12-15)
 
 - Event log: `battery_temp` was written only when the battery changed band, so how warm it got inside a band was lost (a log could say 35.0 and, ninety minutes later, 32.9, with nothing in between). Each `battery_temp` line now also carries `peakC`, `peakAt` and `minutesInBand` for the band that just ended, and while the battery is warm or hot a `battery_temp_sample` line gives its temperature at most every 10 minutes. No new timer: the existing 8 s battery check drives it.
